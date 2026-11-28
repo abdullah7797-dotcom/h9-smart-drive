@@ -4,7 +4,7 @@
 
 استخدم رابط APK المباشر التالي داخل تطبيق Downloader:
 
-https://github.com/abdullah7797-dotcom/h9-smart-drive/releases/download/v1.3.0-beta.5/H9-Smart-Drive.apk
+https://github.com/abdullah7797-dotcom/h9-smart-drive/releases/download/v1.3.0-beta.6/H9-Smart-Drive.apk
 
 SHA-256:
 

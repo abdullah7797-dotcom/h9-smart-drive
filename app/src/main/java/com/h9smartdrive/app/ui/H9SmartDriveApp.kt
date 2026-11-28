@@ -88,8 +88,6 @@ import com.h9smartdrive.app.data.vehicle.DataSource
 import com.h9smartdrive.app.data.vehicle.Reading
 import com.h9smartdrive.app.data.vehicle.TireState
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -228,7 +226,7 @@ private fun NavigationRail(current: Screen, arabic: Boolean, onSelect: (Screen) 
 
 @Composable
 private fun TopBar(screen: Screen, arabic: Boolean, vehicle: VehicleSnapshot) {
-    val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
+    val time = rememberLiveTime()
     Row(
         Modifier.fillMaxWidth().height(52.dp),
         verticalAlignment = Alignment.CenterVertically,

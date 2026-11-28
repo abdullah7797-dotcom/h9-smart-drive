@@ -14,8 +14,8 @@ android {
         applicationId = "com.h9smartdrive.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13_005
-        versionName = "1.3.0-beta.5"
+        versionCode = 13_006
+        versionName = "1.3.0-beta.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -86,6 +86,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.batoulapps.adhan:adhan:1.2.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

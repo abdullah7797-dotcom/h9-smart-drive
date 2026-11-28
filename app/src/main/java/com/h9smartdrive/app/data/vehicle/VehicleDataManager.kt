@@ -89,8 +89,8 @@ class VehicleDataManager(
         doorStatus = best(current.doorStatus, incoming.doorStatus),
         altitudeMeters = best(current.altitudeMeters, incoming.altitudeMeters),
         headingDegrees = best(current.headingDegrees, incoming.headingDegrees),
-        latitude = best(current.latitude, incoming.latitude),
-        longitude = best(current.longitude, incoming.longitude),
+        latitude = bestLocation(current.latitude, incoming.latitude),
+        longitude = bestLocation(current.longitude, incoming.longitude),
         tires = TireState(
             frontLeftPsi = best(current.tires.frontLeftPsi, incoming.tires.frontLeftPsi),
             frontRightPsi = best(current.tires.frontRightPsi, incoming.tires.frontRightPsi),
@@ -106,6 +106,12 @@ class VehicleDataManager(
     private fun <T> best(current: Reading<T>, incoming: Reading<T>): Reading<T> {
         if (!incoming.isAvailable()) return if (current.isStale()) Reading() else current
         if (!current.isAvailable() || current.isStale()) return incoming
+        return if (incoming.source.ordinal <= current.source.ordinal) incoming else current
+    }
+
+    private fun <T> bestLocation(current: Reading<T>, incoming: Reading<T>): Reading<T> {
+        if (!incoming.isAvailable()) return current
+        if (!current.isAvailable()) return incoming
         return if (incoming.source.ordinal <= current.source.ordinal) incoming else current
     }
 }

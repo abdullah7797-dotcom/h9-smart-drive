@@ -114,8 +114,6 @@ import com.h9smartdrive.app.data.vehicle.Reading
 import com.h9smartdrive.app.data.vehicle.TireState
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
 import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private val LightScheme = lightColorScheme(
@@ -323,7 +321,7 @@ private fun CarHeader(
     arabic: Boolean,
     onUpdateClick: () -> Unit,
 ) {
-    val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
+    val time = rememberLiveTime()
     Row(
         Modifier.fillMaxWidth().height(72.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -509,6 +507,7 @@ private fun HomeLandscape(
 
 @Composable
 private fun SpeedHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
+    val prayer = rememberPrayerStatus(vehicle, arabic)
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(32.dp),
@@ -531,6 +530,7 @@ private fun SpeedHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modif
                 )
                 Text(if (arabic) "كم/س" else "km/h", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 14.dp))
             }
+            PrayerSummary(prayer)
             LinearProgressIndicator(
                 progress = { ((vehicle.speedKph.value ?: 0.0) / 200.0).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(12.dp),
@@ -542,6 +542,49 @@ private fun SpeedHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modif
                 HeroStat(number(vehicle.rpm.value, arabic), if (arabic) "دورة/د" else "RPM")
                 HeroStat(vehicle.driveMode.value ?: "—", if (arabic) "الوضع" else "Mode")
             }
+        }
+    }
+}
+
+@Composable
+private fun PrayerSummary(prayer: PrayerStatusUi) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                prayer.hijriDate,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                prayer.gregorianDate,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                prayer.headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (prayer.isPostAdhan) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                prayer.supporting,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }

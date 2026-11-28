@@ -32,20 +32,23 @@ class GpsDataProvider(private val context: Context) : VehicleDataProvider {
             delay(1_000)
         }
 
+        fun snapshot(location: Location): VehicleSnapshot {
+            val now = System.currentTimeMillis()
+            fun <T> reading(value: T?) = Reading(value, DataSource.GPS, now, 4_000)
+            fun <T> locationReading(value: T?) = Reading(value, DataSource.GPS, now, LOCATION_CACHE_MILLIS)
+            return VehicleSnapshot(
+                speedKph = reading(if (location.hasSpeed()) location.speed * 3.6 else null),
+                altitudeMeters = reading(if (location.hasAltitude()) location.altitude else null),
+                headingDegrees = reading(if (location.hasBearing()) location.bearing else null),
+                latitude = locationReading(location.latitude),
+                longitude = locationReading(location.longitude),
+            )
+        }
+
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                val now = System.currentTimeMillis()
-                fun <T> reading(value: T?) = Reading(value, DataSource.GPS, now, 4_000)
                 _status.value = ProviderStatus(true, true, "GPS متصل")
-                trySend(
-                    VehicleSnapshot(
-                        speedKph = reading(if (location.hasSpeed()) location.speed * 3.6 else null),
-                        altitudeMeters = reading(if (location.hasAltitude()) location.altitude else null),
-                        headingDegrees = reading(if (location.hasBearing()) location.bearing else null),
-                        latitude = reading(location.latitude),
-                        longitude = reading(location.longitude),
-                    ),
-                )
+                trySend(snapshot(location))
             }
 
             override fun onProviderEnabled(provider: String) {
@@ -61,6 +64,9 @@ class GpsDataProvider(private val context: Context) : VehicleDataProvider {
         }
 
         runCatching {
+            locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let {
+                trySend(snapshot(it))
+            }
             locationManager.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
                 500L,
@@ -92,4 +98,8 @@ class GpsDataProvider(private val context: Context) : VehicleDataProvider {
 
     override suspend fun start() { _status.value = probe() }
     override suspend fun stop() { _status.value = _status.value.copy(connected = false) }
+
+    private companion object {
+        const val LOCATION_CACHE_MILLIS = 24 * 60 * 60 * 1_000L
+    }
 }
