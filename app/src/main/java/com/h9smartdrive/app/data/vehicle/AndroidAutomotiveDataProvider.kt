@@ -107,8 +107,10 @@ class AndroidAutomotiveDataProvider(private val context: Context) : VehicleDataP
                     Context::class.java.isAssignableFrom(method.parameterTypes[0])
             } ?: error("createCar غير متاح")
             val candidateCar = createCar.invoke(null, context) ?: error("Car API أعاد قيمة فارغة")
-            // createCar(Context) is synchronous and returns an already connected instance on
-            // Android Automotive 9. Calling connect() again throws "already connected".
+            // Most builds return a connected object, while some Android 9 vendor builds expose
+            // the same overload but finish connecting asynchronously. Check the real state before
+            // opening a manager, and only call connect() when the object reports disconnected.
+            ensureConnected(candidateCar)
             val manager = candidateCar.javaClass.getMethod("getCarManager", String::class.java)
                 .invoke(candidateCar, "property") ?: error("خدمة property غير متاحة")
             val getProperty = manager.javaClass.methods.firstOrNull { method ->
@@ -126,6 +128,23 @@ class AndroidAutomotiveDataProvider(private val context: Context) : VehicleDataP
         } catch (error: Throwable) {
             lastError = "تعذر فتح Car API: ${error.rootCauseName()}"
             false
+        }
+
+        private fun ensureConnected(candidateCar: Any) {
+            val isConnected = candidateCar.javaClass.methods.firstOrNull {
+                it.name == "isConnected" && it.parameterCount == 0
+            } ?: return
+            fun connected(): Boolean = runCatching { isConnected.invoke(candidateCar) as? Boolean }.getOrNull() == true
+            if (connected()) return
+
+            candidateCar.javaClass.methods.firstOrNull {
+                it.name == "connect" && it.parameterCount == 0
+            }?.let { connect -> runCatching { connect.invoke(candidateCar) } }
+            repeat(CONNECT_ATTEMPTS) {
+                if (connected()) return
+                Thread.sleep(CONNECT_INTERVAL_MS)
+            }
+            error("انتهت مهلة الاتصال بـ Car Service")
         }
 
         fun close() {
@@ -264,6 +283,8 @@ class AndroidAutomotiveDataProvider(private val context: Context) : VehicleDataP
         const val BEANTECHS_ADAPTER = "com.beantechs.adapterservice.server"
         const val POLL_INTERVAL_MS = 1_000L
         const val STALE_AFTER_MS = 3_000L
+        const val CONNECT_ATTEMPTS = 40
+        const val CONNECT_INTERVAL_MS = 100L
     }
 }
 

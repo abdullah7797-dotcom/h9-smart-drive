@@ -14,8 +14,8 @@ android {
         applicationId = "com.h9smartdrive.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13_004
-        versionName = "1.3.0-beta.4"
+        versionCode = 13_005
+        versionName = "1.3.0-beta.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

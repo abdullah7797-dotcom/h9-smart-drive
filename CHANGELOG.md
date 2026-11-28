@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0-beta.5 — 2026-11-28
+
+- Added capability-gated lock and unlock controls to the landscape home screen.
+- Use only Android Automotive's official `DOOR_LOCK` property and OEM-granted `CONTROL_CAR_DOORS` permission.
+- Require fresh speed and gear readings, a fully stopped vehicle, Park, and explicit confirmation before every command.
+- Verify the resulting lock state and never retry a vehicle write automatically.
+- Keep the legacy GWM Binder integration read-only; unavailable OEM authorization leaves the buttons safely disabled with a clear reason.
+- Improved Android Automotive 9 connection readiness checks and added door-control capability to the privacy-limited diagnostic report.
+
 ## 1.3.0-beta.4 — 2026-11-27
 
 - Expanded the GWM provider with tyre pressure and temperature, trip, fuel consumption, transmission temperature, steering angle, wheel speeds, torque, doors, drive mode and differential state.

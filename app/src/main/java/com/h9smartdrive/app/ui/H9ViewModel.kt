@@ -7,6 +7,9 @@ import com.h9smartdrive.app.data.local.UserPreferences
 import com.h9smartdrive.app.data.local.UserSettings
 import com.h9smartdrive.app.data.update.AppUpdateManager
 import com.h9smartdrive.app.data.update.AppUpdateState
+import com.h9smartdrive.app.data.vehicle.DoorAction
+import com.h9smartdrive.app.data.vehicle.DoorControlManager
+import com.h9smartdrive.app.data.vehicle.DoorControlState
 import com.h9smartdrive.app.data.vehicle.VehicleDataManager
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
 import com.h9smartdrive.app.diagnostics.SystemDiagnostics
@@ -24,6 +27,7 @@ data class H9UiState(
     val settings: UserSettings = UserSettings(),
     val diagnostics: SystemDiagnostics? = null,
     val update: AppUpdateState = AppUpdateState(),
+    val doorControl: DoorControlState = DoorControlState(),
 )
 
 class H9ViewModel(application: Application) : AndroidViewModel(application) {
@@ -31,17 +35,20 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     private val vehicleDataManager = VehicleDataManager(application, viewModelScope)
     private val inspector = VehicleSystemInspector(application)
     private val updateManager = AppUpdateManager(application)
+    private val doorControlManager = DoorControlManager(application, viewModelScope)
 
     val uiState: StateFlow<H9UiState> = combine(
         vehicleDataManager.snapshot,
         preferences.settings,
         updateManager.state,
-    ) { vehicle, settings, update ->
+        doorControlManager.state,
+    ) { vehicle, settings, update, doorControl ->
         vehicleDataManager.setDemoMode(settings.demoMode)
-        H9UiState(vehicle, settings, inspector.inspect(), update)
+        H9UiState(vehicle, settings, inspector.inspect(), update, doorControl)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), H9UiState())
 
     init {
+        doorControlManager.start()
         viewModelScope.launch {
             delay(1_500)
             while (isActive) {
@@ -59,6 +66,13 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadUpdate() = viewModelScope.launch { updateManager.downloadUpdate() }
     fun installUpdate() = updateManager.installDownloadedUpdate()
     fun clearUpdateMessage() = updateManager.clearMessage()
+    fun executeDoorAction(action: DoorAction) =
+        doorControlManager.execute(action, vehicleDataManager.snapshot.value)
+
+    override fun onCleared() {
+        doorControlManager.close()
+        super.onCleared()
+    }
 
     private companion object {
         const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000L

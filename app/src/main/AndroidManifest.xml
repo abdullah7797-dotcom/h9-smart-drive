@@ -20,6 +20,10 @@
     <uses-permission android:name="android.car.permission.CAR_MILEAGE" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
     <uses-permission android:name="android.car.permission.CAR_INFO" />
+    <!-- Official AAOS door property. Signature/privileged: buttons stay disabled unless the OEM grants it. -->
+    <uses-permission
+        android:name="android.car.permission.CONTROL_CAR_DOORS"
+        tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

@@ -9,6 +9,7 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.h9smartdrive.app.BuildConfig
 import com.h9smartdrive.app.data.vehicle.DataSource
+import com.h9smartdrive.app.data.vehicle.DoorControlState
 import com.h9smartdrive.app.data.vehicle.ProviderStatus
 import com.h9smartdrive.app.data.vehicle.Reading
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
@@ -52,7 +53,11 @@ data class SystemDiagnostics(
         it.packageName == "com.gwm.android.adapter.server" && it.installed
     }
 
-    fun asJson(statuses: Map<DataSource, ProviderStatus>, vehicle: VehicleSnapshot): String = buildString {
+    fun asJson(
+        statuses: Map<DataSource, ProviderStatus>,
+        vehicle: VehicleSnapshot,
+        doorControl: DoorControlState? = null,
+    ): String = buildString {
         appendLine("{")
         appendLine("  \"schema\": 2,")
         appendLine("  \"report\": \"H9 Smart Drive 2025 compatibility\",")
@@ -90,6 +95,13 @@ data class SystemDiagnostics(
             "    \"${source.name}\": {\"available\": ${status.available}, \"connected\": ${status.connected}, \"detail\": \"${status.detail.escape()}\"}"
         })
         appendLine()
+        appendLine("  },")
+        appendLine("  \"doorControl\": {")
+        appendLine("    \"availability\": \"${doorControl?.availability?.name ?: "UNKNOWN"}\",")
+        appendLine("    \"phase\": \"${doorControl?.phase?.name ?: "IDLE"}\",")
+        appendLine("    \"locked\": ${doorControl?.locked ?: "null"},")
+        appendLine("    \"areaCount\": ${doorControl?.areaCount ?: 0},")
+        appendLine("    \"detail\": ${doorControl?.detail.jsonStringOrNull()}")
         appendLine("  },")
         appendLine("  \"signals\": {")
         append(signalAvailability(vehicle).entries.joinToString(",\n") { (name, reading) ->
@@ -221,6 +233,7 @@ class VehicleSystemInspector(private val context: Context) {
             "android.car.permission.CAR_MILEAGE",
             "android.car.permission.CAR_POWERTRAIN",
             "android.car.permission.CAR_INFO",
+            "android.car.permission.CONTROL_CAR_DOORS",
         )
     }
 }

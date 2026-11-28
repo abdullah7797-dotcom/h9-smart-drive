@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Navigation
@@ -100,6 +102,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.h9smartdrive.app.data.vehicle.DataSource
+import com.h9smartdrive.app.data.vehicle.DoorAction
+import com.h9smartdrive.app.data.vehicle.DoorCommandPhase
+import com.h9smartdrive.app.data.vehicle.DoorControlAvailability
+import com.h9smartdrive.app.data.vehicle.DoorControlState
+import com.h9smartdrive.app.data.vehicle.DoorGateReason
+import com.h9smartdrive.app.data.vehicle.DoorSafetyPolicy
 import com.h9smartdrive.app.data.update.AppUpdateState
 import com.h9smartdrive.app.data.update.UpdatePhase
 import com.h9smartdrive.app.data.vehicle.Reading
@@ -177,6 +185,7 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
     val arabic = state.settings.language == "ar"
     var selected by remember { mutableStateOf(CarScreen.HOME) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var pendingDoorAction by remember { mutableStateOf<DoorAction?>(null) }
 
     MaterialTheme(
         colorScheme = if (state.settings.darkMode) DarkScheme else LightScheme,
@@ -217,7 +226,12 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                             )
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 when (selected) {
-                                    CarScreen.HOME -> HomeLandscape(state.vehicle, arabic)
+                                    CarScreen.HOME -> HomeLandscape(
+                                        vehicle = state.vehicle,
+                                        doorControl = state.doorControl,
+                                        arabic = arabic,
+                                        onDoorAction = { pendingDoorAction = it },
+                                    )
                                     CarScreen.OFFROAD -> OffRoadLandscape(state.vehicle, arabic)
                                     CarScreen.VEHICLE -> VehicleLandscape(state.vehicle, arabic)
                                     CarScreen.MAPS -> LauncherLandscape(CarScreen.MAPS, arabic)
@@ -240,6 +254,17 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                 onDownload = viewModel::downloadUpdate,
                 onInstall = viewModel::installUpdate,
                 onRetry = viewModel::checkForUpdate,
+            )
+        }
+        pendingDoorAction?.let { action ->
+            DoorActionConfirmationDialog(
+                action = action,
+                arabic = arabic,
+                onDismiss = { pendingDoorAction = null },
+                onConfirm = {
+                    pendingDoorAction = null
+                    viewModel.executeDoorAction(action)
+                },
             )
         }
     }
@@ -469,10 +494,15 @@ private fun UpdateDialog(
 }
 
 @Composable
-private fun HomeLandscape(vehicle: VehicleSnapshot, arabic: Boolean) {
+private fun HomeLandscape(
+    vehicle: VehicleSnapshot,
+    doorControl: DoorControlState,
+    arabic: Boolean,
+    onDoorAction: (DoorAction) -> Unit,
+) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         SpeedHero(vehicle, arabic, Modifier.weight(1.34f))
-        VehicleStatusPane(vehicle, arabic, Modifier.weight(.92f))
+        VehicleStatusPane(vehicle, doorControl, arabic, onDoorAction, Modifier.weight(.92f))
         JourneyPane(vehicle, arabic, Modifier.weight(.74f))
     }
 }
@@ -517,27 +547,197 @@ private fun SpeedHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modif
 }
 
 @Composable
-private fun VehicleStatusPane(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
+private fun VehicleStatusPane(
+    vehicle: VehicleSnapshot,
+    doorControl: DoorControlState,
+    arabic: Boolean,
+    onDoorAction: (DoorAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     InfoPane(modifier, if (arabic) "حالة المركبة" else "Vehicle status") {
         MetricRow(Icons.Rounded.LocalGasStation, if (arabic) "الوقود" else "Fuel", valueWithUnit(vehicle.fuelPercent, "%", arabic), valueWithUnit(vehicle.rangeKm, if (arabic) " كم" else " km", arabic))
         MetricRow(Icons.Rounded.Thermostat, if (arabic) "المحرك" else "Engine", valueWithUnit(vehicle.engineTempC, "°", arabic), if (arabic) "طبيعي" else "Normal")
         MetricRow(Icons.Rounded.BatteryChargingFull, if (arabic) "البطارية" else "Battery", valueWithUnit(vehicle.batteryVoltage, "V", arabic, 1), if (arabic) "مستقرة" else "Stable")
         MetricRow(Icons.Rounded.TireRepair, if (arabic) "الإطارات" else "Tires", averageTire(vehicle.tires, arabic), if (arabic) "متوازنة" else "Balanced")
         Spacer(Modifier.weight(1f))
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        DoorControlCard(vehicle, doorControl, arabic, onDoorAction)
+    }
+}
+
+@Composable
+private fun DoorControlCard(
+    vehicle: VehicleSnapshot,
+    control: DoorControlState,
+    arabic: Boolean,
+    onAction: (DoorAction) -> Unit,
+) {
+    val blocked = DoorSafetyPolicy.evaluate(vehicle, control)
+    val enabled = blocked == null
+    val status = when (control.locked) {
+        true -> if (arabic) "الأبواب مقفلة" else "Doors locked"
+        false -> if (arabic) "الأبواب غير مقفلة" else "Doors unlocked"
+        null -> if (arabic) "التحكم بالأبواب" else "Door control"
+    }
+    val detail = when (control.phase) {
+        DoorCommandPhase.SENDING -> if (arabic) "جارٍ انتظار تأكيد السيارة…" else "Waiting for vehicle confirmation…"
+        DoorCommandPhase.SUCCEEDED -> if (arabic) "أكد نظام السيارة تنفيذ الأمر" else "Vehicle confirmed the command"
+        DoorCommandPhase.FAILED -> control.lastGateReason?.let { doorGateText(it, arabic) }
+            ?: control.detail
+            ?: if (arabic) "تعذر تنفيذ الأمر" else "Command failed"
+        DoorCommandPhase.IDLE -> blocked?.let { doorGateText(it, arabic, control.availability) }
+            ?: if (arabic) "متاح فقط عند التوقف ووضع P" else "Available only while stopped in Park"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(if (arabic) "المركبة جاهزة" else "Vehicle ready", fontWeight = FontWeight.SemiBold)
-                Icon(Icons.Rounded.CheckCircle, null)
+                Column(Modifier.weight(1f)) {
+                    Text(status, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        vehicle.doorStatus.value?.let {
+                            if (arabic) "حالة السيارة: $it" else "Vehicle status: $it"
+                        } ?: detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (control.phase == DoorCommandPhase.SENDING) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                } else {
+                    Icon(if (control.locked == false) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { onAction(DoorAction.LOCK) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Icon(Icons.Rounded.Lock, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (arabic) "قفل" else "Lock")
+                }
+                FilledTonalButton(
+                    onClick = { onAction(DoorAction.UNLOCK) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Icon(Icons.Rounded.LockOpen, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (arabic) "فتح" else "Unlock")
+                }
+            }
+            if (vehicle.doorStatus.value != null) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun DoorActionConfirmationDialog(
+    action: DoorAction,
+    arabic: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val locking = action == DoorAction.LOCK
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(if (locking) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null) },
+        title = {
+            Text(
+                if (arabic) {
+                    if (locking) "تأكيد قفل الأبواب" else "تأكيد فتح الأبواب"
+                } else if (locking) "Confirm door lock" else "Confirm door unlock",
+            )
+        },
+        text = {
+            Text(
+                if (arabic) {
+                    if (locking) {
+                        "سيُرسل أمر القفل مرة واحدة إلى نظام السيارة الرسمي. تأكد أن السيارة متوقفة وفي وضع P."
+                    } else {
+                        "سيؤدي ذلك إلى فتح أقفال جميع الأبواب. تأكد من أمان محيط السيارة وأنها متوقفة وفي وضع P."
+                    }
+                } else if (locking) {
+                    "One lock command will be sent through the official vehicle API. Confirm the vehicle is stopped and in Park."
+                } else {
+                    "This will unlock all doors. Check the vehicle surroundings and confirm it is stopped and in Park."
+                },
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(if (arabic) "تأكيد" else "Confirm")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (arabic) "إلغاء" else "Cancel")
+            }
+        },
+    )
+}
+
+private fun doorGateText(
+    reason: DoorGateReason,
+    arabic: Boolean,
+    availability: DoorControlAvailability? = null,
+): String = if (arabic) {
+    when (reason) {
+        DoorGateReason.CONTROL_UNAVAILABLE -> when (availability) {
+            DoorControlAvailability.CHECKING -> "جارٍ فحص واجهة التحكم الرسمية"
+            DoorControlAvailability.NO_PERMISSION -> "يتطلب تفويض GWM لصلاحية التحكم بالأبواب"
+            DoorControlAvailability.READ_ONLY -> "نظام السيارة يتيح حالة الأبواب للقراءة فقط"
+            DoorControlAvailability.PROPERTY_UNAVAILABLE -> "خاصية قفل الأبواب غير متاحة على هذا النظام"
+            else -> "واجهة التحكم الرسمية غير متاحة"
+        }
+        DoorGateReason.COMMAND_IN_PROGRESS -> "يوجد أمر قيد التنفيذ"
+        DoorGateReason.DEMO_MODE -> "التحكم معطل في الوضع التجريبي"
+        DoorGateReason.SPEED_UNAVAILABLE -> "بانتظار قراءة سرعة موثوقة"
+        DoorGateReason.SPEED_STALE -> "قراءة السرعة قديمة؛ انتظر تحديث البيانات"
+        DoorGateReason.VEHICLE_MOVING -> "يتطلب توقف السيارة بالكامل"
+        DoorGateReason.GEAR_UNAVAILABLE -> "بانتظار قراءة ناقل الحركة"
+        DoorGateReason.GEAR_STALE -> "قراءة ناقل الحركة قديمة؛ انتظر تحديث البيانات"
+        DoorGateReason.NOT_IN_PARK -> "ضع ناقل الحركة على P أولاً"
+    }
+} else {
+    when (reason) {
+        DoorGateReason.CONTROL_UNAVAILABLE -> when (availability) {
+            DoorControlAvailability.CHECKING -> "Checking the official control interface"
+            DoorControlAvailability.NO_PERMISSION -> "GWM authorization for door control is required"
+            DoorControlAvailability.READ_ONLY -> "The vehicle exposes door status as read-only"
+            DoorControlAvailability.PROPERTY_UNAVAILABLE -> "Door lock control is unavailable on this system"
+            else -> "The official control interface is unavailable"
+        }
+        DoorGateReason.COMMAND_IN_PROGRESS -> "A command is already in progress"
+        DoorGateReason.DEMO_MODE -> "Control is disabled in demo mode"
+        DoorGateReason.SPEED_UNAVAILABLE -> "Waiting for a trusted speed reading"
+        DoorGateReason.SPEED_STALE -> "Speed data is stale; wait for an update"
+        DoorGateReason.VEHICLE_MOVING -> "The vehicle must be fully stopped"
+        DoorGateReason.GEAR_UNAVAILABLE -> "Waiting for a gear reading"
+        DoorGateReason.GEAR_STALE -> "Gear data is stale; wait for an update"
+        DoorGateReason.NOT_IN_PARK -> "Shift to Park first"
     }
 }
 
@@ -814,7 +1014,7 @@ private fun ConnectionSettingsContent(state: H9UiState, arabic: Boolean, viewMod
     }
 
     val context = LocalContext.current
-    val report = state.diagnostics?.asJson(state.vehicle.providerStatus, state.vehicle)
+    val report = state.diagnostics?.asJson(state.vehicle.providerStatus, state.vehicle, state.doorControl)
     Button(
         onClick = {
             if (report != null) {
