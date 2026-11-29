@@ -3,6 +3,7 @@ package com.h9smartdrive.app
 import android.Manifest
 import android.content.pm.PermissionInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -24,7 +25,8 @@ class MainActivity : ComponentActivity() {
             val viewModel: H9ViewModel = viewModel()
             H9SmartDriveApp(viewModel)
         }
-        val requested = arrayOf(
+        val requested = buildList {
+            addAll(arrayOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
             "android.car.permission.CAR_SPEED",
@@ -32,7 +34,11 @@ class MainActivity : ComponentActivity() {
             "android.car.permission.CAR_ENERGY",
             "android.car.permission.CAR_TIRES_3P",
             "android.car.permission.CAR_MILEAGE_3P",
-        ).filter(::isRequestableAndMissing)
+            ))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }.filter(::isRequestableAndMissing)
         if (requested.isNotEmpty()) {
             permissionLauncher.launch(requested.toTypedArray())
         }

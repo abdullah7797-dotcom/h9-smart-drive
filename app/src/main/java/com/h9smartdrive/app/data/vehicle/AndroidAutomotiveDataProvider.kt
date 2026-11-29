@@ -221,7 +221,7 @@ class AndroidAutomotiveDataProvider(private val context: Context) : VehicleDataP
         private fun isDeniedError(): Boolean = lastError?.contains("Security", ignoreCase = true) == true ||
             lastError?.contains("AccessDenied", ignoreCase = true) == true
 
-        private fun Double.kpaToPsi(): Double? = takeIf { it in 50.0..600.0 }?.times(0.145_037_737_7)
+        private fun Double.kpaToPsi(): Double? = takeIf { it.isFinite() }?.times(0.145_037_737_7)
 
         private class PropertyIds {
             private val constants = runCatching { Class.forName("android.car.VehiclePropertyIds") }.getOrNull()

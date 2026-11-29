@@ -3,8 +3,12 @@ package com.h9smartdrive.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.h9smartdrive.app.H9Application
+import com.h9smartdrive.app.data.local.MaintenanceEntity
 import com.h9smartdrive.app.data.local.UserPreferences
 import com.h9smartdrive.app.data.local.UserSettings
+import com.h9smartdrive.app.data.maintenance.MaintenanceReminderScheduler
+import com.h9smartdrive.app.data.maintenance.shouldNotify
 import com.h9smartdrive.app.data.update.AppUpdateManager
 import com.h9smartdrive.app.data.update.AppUpdateState
 import com.h9smartdrive.app.data.vehicle.DoorAction
@@ -17,6 +21,7 @@ import com.h9smartdrive.app.diagnostics.VehicleSystemInspector
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -28,6 +33,7 @@ data class H9UiState(
     val diagnostics: SystemDiagnostics? = null,
     val update: AppUpdateState = AppUpdateState(),
     val doorControl: DoorControlState = DoorControlState(),
+    val maintenance: List<MaintenanceEntity> = emptyList(),
 )
 
 class H9ViewModel(application: Application) : AndroidViewModel(application) {
@@ -36,15 +42,18 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     private val inspector = VehicleSystemInspector(application)
     private val updateManager = AppUpdateManager(application)
     private val doorControlManager = DoorControlManager(application, viewModelScope)
+    private val maintenanceDao = (application as H9Application).database.dao()
+    private val maintenance = maintenanceDao.observeMaintenance()
 
     val uiState: StateFlow<H9UiState> = combine(
         vehicleDataManager.snapshot,
         preferences.settings,
         updateManager.state,
         doorControlManager.state,
-    ) { vehicle, settings, update, doorControl ->
+        maintenance,
+    ) { vehicle, settings, update, doorControl, maintenanceItems ->
         vehicleDataManager.setDemoMode(settings.demoMode)
-        H9UiState(vehicle, settings, inspector.inspect(), update, doorControl)
+        H9UiState(vehicle, settings, inspector.inspect(), update, doorControl, maintenanceItems)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), H9UiState())
 
     init {
@@ -56,18 +65,59 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
                 delay(UPDATE_CHECK_INTERVAL_MS)
             }
         }
+        viewModelScope.launch {
+            combine(vehicleDataManager.snapshot, maintenance) { vehicle, items -> vehicle to items }
+                .collectLatest { (vehicle, items) ->
+                    val now = System.currentTimeMillis()
+                    val odometer = vehicle.odometerKm.value?.toInt()
+                    items.filter { it.shouldNotify(now, odometer) }.forEach { item ->
+                        if (MaintenanceReminderScheduler.show(getApplication(), item.id, item.title)) {
+                            maintenanceDao.markMaintenanceNotified(item.id, now)
+                        }
+                    }
+                }
+        }
     }
 
     fun setDemoMode(enabled: Boolean) = viewModelScope.launch { preferences.setDemoMode(enabled) }
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { preferences.setDarkMode(enabled) }
     fun setLanguage(language: String) = viewModelScope.launch { preferences.setLanguage(language) }
     fun setDashboardStyle(style: String) = viewModelScope.launch { preferences.setStyle(style) }
+    fun setUse24HourClock(enabled: Boolean) = viewModelScope.launch { preferences.setUse24HourClock(enabled) }
+    fun setAutoStart(enabled: Boolean) = viewModelScope.launch { preferences.setAutoStart(enabled) }
+    fun setSpeedOffsetKph(offset: Int) = viewModelScope.launch { preferences.setSpeedOffsetKph(offset) }
     fun checkForUpdate() = viewModelScope.launch { updateManager.checkForUpdate(manual = true) }
     fun downloadUpdate() = viewModelScope.launch { updateManager.downloadUpdate() }
     fun installUpdate() = updateManager.installDownloadedUpdate()
     fun clearUpdateMessage() = updateManager.clearMessage()
     fun executeDoorAction(action: DoorAction) =
         doorControlManager.execute(action, vehicleDataManager.snapshot.value)
+
+    fun saveMaintenance(item: MaintenanceEntity) = viewModelScope.launch {
+        val saved = item.copy(notifiedAt = null)
+        val id = if (saved.id == 0L) maintenanceDao.insertMaintenance(saved) else {
+            maintenanceDao.updateMaintenance(saved)
+            saved.id
+        }
+        MaintenanceReminderScheduler.schedule(getApplication(), saved.copy(id = id))
+    }
+
+    fun completeMaintenance(id: Long) = viewModelScope.launch {
+        maintenanceDao.completeMaintenance(id, System.currentTimeMillis())
+        MaintenanceReminderScheduler.cancel(getApplication(), id)
+    }
+
+    fun reopenMaintenance(id: Long) = viewModelScope.launch {
+        maintenanceDao.reopenMaintenance(id)
+        uiState.value.maintenance.firstOrNull { it.id == id }?.let {
+            MaintenanceReminderScheduler.schedule(getApplication(), it.copy(completed = false, completedAt = null))
+        }
+    }
+
+    fun deleteMaintenance(id: Long) = viewModelScope.launch {
+        maintenanceDao.deleteMaintenance(id)
+        MaintenanceReminderScheduler.cancel(getApplication(), id)
+    }
 
     override fun onCleared() {
         doorControlManager.close()
@@ -77,4 +127,5 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000L
     }
+
 }

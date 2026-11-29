@@ -35,7 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -54,7 +56,9 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -106,6 +110,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.h9smartdrive.app.data.vehicle.DataSource
+import com.h9smartdrive.app.data.local.calibratedSpeedKph
 import com.h9smartdrive.app.data.vehicle.DoorAction
 import com.h9smartdrive.app.data.vehicle.DoorCommandPhase
 import com.h9smartdrive.app.data.vehicle.DoorControlAvailability
@@ -127,6 +132,7 @@ private enum class CarScreen(
     val icon: ImageVector,
 ) {
     HOME("الرئيسية", "Home", Icons.Rounded.Home),
+    MAINTENANCE("المواعيد", "Appointments", Icons.Rounded.CalendarMonth),
     MAPS("الخرائط", "Maps", Icons.Rounded.Map),
     RADIO("الراديو", "Radio", Icons.Rounded.Radio),
     MEDIA("الوسائط", "Media", Icons.Rounded.LibraryMusic),
@@ -142,7 +148,6 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
     val arabic = state.settings.language == "ar"
     var selected by remember { mutableStateOf(CarScreen.HOME) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var pendingDoorAction by remember { mutableStateOf<DoorAction?>(null) }
 
     H9AutomotiveTheme(darkTheme = state.settings.darkMode) {
         CompositionLocalProvider(
@@ -171,6 +176,7 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                             vehicle = state.vehicle,
                             update = state.update,
                             arabic = arabic,
+                            use24HourClock = state.settings.use24HourClock,
                             onUpdateClick = { showUpdateDialog = true },
                         )
                         Box(
@@ -181,12 +187,22 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                             when (selected) {
                                 CarScreen.HOME -> HomeLandscape(
                                     vehicle = state.vehicle,
-                                    doorControl = state.doorControl,
                                     arabic = arabic,
-                                    onDoorAction = { pendingDoorAction = it },
+                                    use24HourClock = state.settings.use24HourClock,
+                                    speedOffsetKph = state.settings.speedOffsetKph,
                                 )
-                                CarScreen.OFFROAD -> OffRoadLandscape(state.vehicle, arabic)
+                                CarScreen.OFFROAD -> OffRoadLandscape(
+                                    state.vehicle,
+                                    arabic,
+                                    state.settings.speedOffsetKph,
+                                )
                                 CarScreen.VEHICLE -> VehicleLandscape(state.vehicle, arabic)
+                                CarScreen.MAINTENANCE -> MaintenanceLandscape(
+                                    vehicle = state.vehicle,
+                                    reminders = state.maintenance,
+                                    arabic = arabic,
+                                    viewModel = viewModel,
+                                )
                                 CarScreen.MAPS -> LauncherLandscape(CarScreen.MAPS, arabic)
                                 CarScreen.RADIO -> LauncherLandscape(CarScreen.RADIO, arabic)
                                 CarScreen.MEDIA -> LauncherLandscape(CarScreen.MEDIA, arabic)
@@ -207,17 +223,6 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                 onDownload = viewModel::downloadUpdate,
                 onInstall = viewModel::installUpdate,
                 onRetry = viewModel::checkForUpdate,
-            )
-        }
-        pendingDoorAction?.let { action ->
-            DoorActionConfirmationDialog(
-                action = action,
-                arabic = arabic,
-                onDismiss = { pendingDoorAction = null },
-                onConfirm = {
-                    pendingDoorAction = null
-                    viewModel.executeDoorAction(action)
-                },
             )
         }
     }
@@ -285,34 +290,39 @@ private fun CarHeader(
     vehicle: VehicleSnapshot,
     update: AppUpdateState,
     arabic: Boolean,
+    use24HourClock: Boolean,
     onUpdateClick: () -> Unit,
 ) {
-    val time = rememberLiveTime()
+    val time = rememberClockTime(use24HourClock, arabic)
     Row(
         Modifier.fillMaxWidth().height(62.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "HAVAL",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text("H9", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(22.dp))
-            Box(Modifier.width(1.dp).height(24.dp).background(H9Theme.colors.divider))
-            Spacer(Modifier.width(22.dp))
-            Text(
-                text = if (arabic) screen.ar else screen.en,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (screen == CarScreen.HOME) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "HAVAL",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("H9", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(22.dp))
+                Box(Modifier.width(1.dp).height(24.dp).background(H9Theme.colors.divider))
+                Spacer(Modifier.width(22.dp))
+                Text(
+                    text = if (arabic) screen.ar else screen.en,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             HeaderChip(Icons.Rounded.Cloud, temperature(vehicle, arabic))
@@ -465,9 +475,9 @@ private fun UpdateDialog(
 @Composable
 private fun HomeLandscape(
     vehicle: VehicleSnapshot,
-    doorControl: DoorControlState,
     arabic: Boolean,
-    onDoorAction: (DoorAction) -> Unit,
+    use24HourClock: Boolean,
+    speedOffsetKph: Int,
 ) {
     Column(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -476,11 +486,11 @@ private fun HomeLandscape(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    SpeedCluster(vehicle, arabic, Modifier.weight(.25f))
+                    SpeedCluster(vehicle, arabic, speedOffsetKph, Modifier.weight(.25f))
                 }
                 VehicleStage(vehicle, arabic, Modifier.weight(.50f))
                 CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    VehicleControlCluster(vehicle, doorControl, arabic, onDoorAction, Modifier.weight(.25f))
+                    TimePrayerCluster(vehicle, arabic, use24HourClock, Modifier.weight(.25f))
                 }
             }
         }
@@ -489,8 +499,12 @@ private fun HomeLandscape(
 }
 
 @Composable
-private fun SpeedCluster(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
-    val prayer = rememberPrayerStatus(vehicle, arabic)
+private fun SpeedCluster(
+    vehicle: VehicleSnapshot,
+    arabic: Boolean,
+    speedOffsetKph: Int,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .fillMaxHeight()
@@ -512,8 +526,11 @@ private fun SpeedCluster(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mo
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                number(vehicle.speedKph.value, arabic),
+                number(calibratedSpeedKph(vehicle.speedKph.value, speedOffsetKph), arabic),
                 style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 104.sp,
+                    lineHeight = 108.sp,
+                    fontWeight = FontWeight.Light,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
                     fontFeatureSettings = "tnum",
                 ),
@@ -525,20 +542,48 @@ private fun SpeedCluster(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mo
                 modifier = Modifier.padding(bottom = 14.dp),
             )
         }
-        LinearProgressIndicator(
-            progress = { ((vehicle.speedKph.value ?: 0.0) / 200.0).toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = H9Theme.colors.divider,
-        )
+        FuelReadout(vehicle, arabic)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             CompactDrivingStat(vehicle.gear.value ?: "—", if (arabic) "الناقل" else "Gear")
             CompactDrivingStat(vehicle.driveMode.value ?: "—", if (arabic) "الوضع" else "Mode")
-            CompactDrivingStat(number(vehicle.rpm.value, arabic), if (arabic) "د/د" else "RPM")
+            CompactDrivingStat(rpmThousands(vehicle.rpm.value), "RPM")
         }
-        PrayerSummary(prayer)
     }
 }
+
+@Composable
+private fun FuelReadout(vehicle: VehicleSnapshot, arabic: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            if (arabic) "الوقود والمدى" else "FUEL & RANGE",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = if (arabic) 0.sp else 1.2.sp,
+        )
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                number(vehicle.fuelPercent.value, arabic),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = 50.sp,
+                    lineHeight = 54.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+            Text("%", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Text(
+            if (arabic) "المدى المتوقع ${valueWithUnit(vehicle.rangeKm, " كم", arabic)}" else "Estimated range ${valueWithUnit(vehicle.rangeKm, " km", arabic)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun rpmThousands(rpm: Int?): String = rpm?.let {
+    String.format(Locale.US, "%.1f", it / 1_000.0)
+} ?: "—"
 
 @Composable
 private fun CompactDrivingStat(value: String, label: String) {
@@ -583,34 +628,27 @@ private fun VehicleStage(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mo
                 pressure = vehicle.tires.frontLeftPsi,
                 temperature = vehicle.tires.frontLeftTempC,
                 arabic = arabic,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 46.dp),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 58.dp).offset(y = 36.dp),
             )
             TireFloatingLabel(
                 pressure = vehicle.tires.rearLeftPsi,
                 temperature = vehicle.tires.rearLeftTempC,
                 arabic = arabic,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 44.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 244.dp, bottom = 8.dp),
             )
             TireFloatingLabel(
                 pressure = vehicle.tires.frontRightPsi,
                 temperature = vehicle.tires.frontRightTempC,
                 arabic = arabic,
                 endAligned = true,
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 78.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 54.dp).offset(y = 12.dp),
             )
             TireFloatingLabel(
                 pressure = vehicle.tires.rearRightPsi,
                 temperature = vehicle.tires.rearRightTempC,
                 arabic = arabic,
                 endAligned = true,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 56.dp),
-            )
-            Text(
-                if (arabic) "HAVAL H9 · 2025" else "HAVAL H9 · 2025",
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.2.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 138.dp, bottom = 10.dp),
             )
         }
     }
@@ -639,7 +677,6 @@ private fun TireFloatingLabel(
             )
             Text("psi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
         }
-        Box(Modifier.width(54.dp).height(1.dp).background(H9Theme.colors.divider))
         Text(
             valueWithUnit(temperature, "°C", arabic),
             style = MaterialTheme.typography.labelMedium.copy(
@@ -652,53 +689,48 @@ private fun TireFloatingLabel(
 }
 
 @Composable
-private fun VehicleControlCluster(
+private fun TimePrayerCluster(
     vehicle: VehicleSnapshot,
-    doorControl: DoorControlState,
     arabic: Boolean,
-    onDoorAction: (DoorAction) -> Unit,
+    use24HourClock: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
+    val prayer = rememberPrayerStatus(vehicle, arabic)
+    val nowMillis = rememberCurrentTimeMillis()
+    val time = rememberClockTime(use24HourClock, arabic)
+    val hour = remember(nowMillis / 60_000L) {
+        java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }.get(java.util.Calendar.HOUR_OF_DAY)
+    }
     Column(
         modifier
             .fillMaxHeight()
             .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Top,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (arabic) "الوقود" else "FUEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    number(vehicle.fuelPercent.value, arabic),
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                        fontFeatureSettings = "tnum",
-                    ),
-                )
-                Text("%", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
-            }
-            LinearProgressIndicator(
-                progress = { ((vehicle.fuelPercent.value ?: 0) / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                color = H9Theme.colors.success,
-                trackColor = H9Theme.colors.divider,
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                when {
+                    arabic && hour < 12 -> "صباح الخير"
+                    arabic -> "مساء الخير"
+                    hour < 12 -> "Good morning"
+                    else -> "Good evening"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
             )
             Text(
-                if (arabic) "المدى المتوقع ${valueWithUnit(vehicle.rangeKm, " كم", arabic)}" else "Estimated range ${valueWithUnit(vehicle.rangeKm, " km", arabic)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                time,
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 70.sp,
+                    lineHeight = 74.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFeatureSettings = "tnum",
+                ),
             )
         }
-        DoorControlCard(vehicle, doorControl, arabic, onDoorAction)
-        TextButton(
-            onClick = { launchMaps(context, arabic) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) {
-            Icon(Icons.Rounded.Map, null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (arabic) "فتح الخريطة" else "Open map", fontWeight = FontWeight.SemiBold)
-        }
+        Spacer(Modifier.height(22.dp))
+        PrayerSummary(prayer)
     }
 }
 
@@ -719,7 +751,7 @@ private fun OperationalMetrics(vehicle: VehicleSnapshot, arabic: Boolean) {
         VerticalDivider()
         OperationalMetric(Icons.Rounded.BatteryChargingFull, if (arabic) "البطارية" else "Battery", valueWithUnit(vehicle.batteryVoltage, " V", arabic, 1), Modifier.weight(1f))
         VerticalDivider()
-        OperationalMetric(Icons.Rounded.Speed, if (arabic) "عزم المحرك" else "Torque", valueWithUnit(vehicle.engineTorqueNm, " Nm", arabic), Modifier.weight(1f))
+        OperationalMetric(Icons.Rounded.Speed, if (arabic) "المسافة المقطوعة الكلية" else "Total distance", valueWithUnit(vehicle.odometerKm, if (arabic) " كم" else " km", arabic, 0), Modifier.weight(1f))
     }
 }
 
@@ -1057,16 +1089,21 @@ private fun JourneyPane(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mod
 }
 
 @Composable
-private fun OffRoadLandscape(vehicle: VehicleSnapshot, arabic: Boolean) {
+private fun OffRoadLandscape(vehicle: VehicleSnapshot, arabic: Boolean, speedOffsetKph: Int) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        CompassHero(vehicle, arabic, Modifier.weight(1.24f))
+        CompassHero(vehicle, arabic, speedOffsetKph, Modifier.weight(1.24f))
         ReadinessPane(vehicle, arabic, Modifier.weight(.88f))
         WaypointsPane(arabic, Modifier.weight(.78f))
     }
 }
 
 @Composable
-private fun CompassHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
+private fun CompassHero(
+    vehicle: VehicleSnapshot,
+    arabic: Boolean,
+    speedOffsetKph: Int,
+    modifier: Modifier = Modifier,
+) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(32.dp),
@@ -1103,7 +1140,12 @@ private fun CompassHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mod
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                 HeroStat(valueWithUnit(vehicle.altitudeMeters, if (arabic) " م" else " m", arabic), if (arabic) "الارتفاع" else "Altitude")
-                HeroStat(valueWithUnit(vehicle.speedKph, if (arabic) " كم/س" else " km/h", arabic), if (arabic) "السرعة" else "Speed")
+                HeroStat(
+                    calibratedSpeedKph(vehicle.speedKph.value, speedOffsetKph)?.let {
+                        "${number(it, arabic)}${if (arabic) " كم/س" else " km/h"}"
+                    } ?: "—",
+                    if (arabic) "السرعة" else "Speed",
+                )
                 HeroStat(vehicle.fourWheelDrive.value ?: "—", if (arabic) "الدفع" else "Drive")
             }
         }
@@ -1346,6 +1388,28 @@ private fun ConnectionSettingsContent(state: H9UiState, arabic: Boolean, viewMod
             status?.detail ?: "—",
         )
     }
+    Text(
+        if (arabic) "التشغيل والعرض" else "Startup & display",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    ClockFormatSetting(
+        use24HourClock = state.settings.use24HourClock,
+        arabic = arabic,
+        onUse24HourClockChange = viewModel::setUse24HourClock,
+    )
+    ToggleSetting(
+        Icons.Rounded.DirectionsCar,
+        if (arabic) "التشغيل مع السيارة" else "Start with vehicle",
+        if (arabic) "فتح التطبيق تلقائيًا بعد تشغيل الشاشة" else "Open the app when the head unit starts",
+        state.settings.autoStart,
+        viewModel::setAutoStart,
+    )
+    SpeedCalibrationSetting(
+        offsetKph = state.settings.speedOffsetKph,
+        arabic = arabic,
+        onOffsetChange = viewModel::setSpeedOffsetKph,
+    )
     Text(if (arabic) "المظهر واللغة" else "Appearance & language", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     ToggleSetting(Icons.Rounded.Settings, if (arabic) "الوضع الليلي" else "Dark mode", if (arabic) "ألوان أقل سطوعًا" else "Lower-glare palette", state.settings.darkMode, viewModel::setDarkMode)
     ToggleSetting(Icons.Rounded.Language, if (arabic) "اللغة العربية" else "Arabic language", if (arabic) "اتجاه واجهة RTL" else "RTL interface", arabic) { viewModel.setLanguage(if (it) "ar" else "en") }
@@ -1368,6 +1432,110 @@ private fun ConnectionSettingsContent(state: H9UiState, arabic: Boolean, viewMod
                 else -> if (arabic) "فحص تحديث التطبيق" else "Check for app update"
             },
         )
+    }
+}
+
+@Composable
+private fun ClockFormatSetting(
+    use24HourClock: Boolean,
+    arabic: Boolean,
+    onUse24HourClockChange: (Boolean) -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.background) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Schedule, null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (arabic) "نمط الساعة" else "Clock format",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    if (arabic) "اختر عرض الوقت" else "Choose how time is shown",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ClockFormatOption("12", selected = !use24HourClock) {
+                        onUse24HourClockChange(false)
+                    }
+                    ClockFormatOption("24", selected = use24HourClock) {
+                        onUse24HourClockChange(true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClockFormatOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.size(width = 58.dp, height = 48.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun SpeedCalibrationSetting(
+    offsetKph: Int,
+    arabic: Boolean,
+    onOffsetChange: (Int) -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.background) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 86.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Speed, null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (arabic) "معايرة السرعة" else "Speed calibration",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    if (arabic) "تعديل رقم العرض فقط من -5 إلى +5 كم/س" else "Display-only adjustment from -5 to +5 km/h",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onOffsetChange(offsetKph - 1) },
+                        enabled = offsetKph > -5,
+                    ) {
+                        Icon(Icons.Rounded.Remove, if (arabic) "إنقاص المعايرة" else "Decrease calibration")
+                    }
+                    Text(
+                        String.format(Locale.US, "%+d", offsetKph),
+                        modifier = Modifier.width(58.dp),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    IconButton(
+                        onClick = { onOffsetChange(offsetKph + 1) },
+                        enabled = offsetKph < 5,
+                    ) {
+                        Icon(Icons.Rounded.Add, if (arabic) "زيادة المعايرة" else "Increase calibration")
+                    }
+                }
+            }
+        }
     }
 }
 

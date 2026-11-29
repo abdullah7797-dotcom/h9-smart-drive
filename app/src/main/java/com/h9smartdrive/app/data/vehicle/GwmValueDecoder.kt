@@ -13,17 +13,17 @@ internal object GwmValueDecoder {
         val pressure = MutableList<Double?>(4) { null }
         val temperature = MutableList<Double?>(4) { null }
         repeat(4) { wheel ->
-            pressure[wheel] = values[wheel * 2]?.let(::pressureToPsi)?.takeIf { it in 7.0..90.0 }
-            temperature[wheel] = values[wheel * 2 + 1]?.takeIf { it in -50.0..150.0 }
+            pressure[wheel] = values[wheel * 2]?.takeIf { it.isFinite() }?.let(::pressureToPsi)
+            temperature[wheel] = values[wheel * 2 + 1]?.takeIf { it.isFinite() }
         }
         return TpmsReadings(pressure, temperature)
     }
 
     fun pressureToPsi(value: Double): Double = when {
-        value in 0.5..5.0 -> value * 14.503_773_8
-        value in 20.0..80.0 -> value
-        value in 80.0..600.0 -> value * 0.145_037_738
-        else -> Double.NaN
+        value in 0.0..6.0 -> value * 14.503_773_8
+        value in 6.0..80.0 -> value
+        value > 80.0 -> value * 0.145_037_738
+        else -> value
     }
 
     fun driveModeLabel(raw: String): String = when (raw.toIntOrNull()) {

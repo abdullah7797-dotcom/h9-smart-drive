@@ -24,6 +24,16 @@ internal fun rememberLiveTime(pattern: String = "HH:mm"): String {
 }
 
 @Composable
+internal fun rememberClockTime(use24HourClock: Boolean, arabic: Boolean): String {
+    val time = rememberLiveTime(if (use24HourClock) "HH:mm" else "h:mm a")
+    return if (arabic && !use24HourClock) {
+        time.replace("AM", "ص").replace("PM", "م")
+    } else {
+        time
+    }
+}
+
+@Composable
 internal fun rememberCurrentTimeMillis(): Long {
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
 

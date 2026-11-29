@@ -25,6 +25,19 @@ class GwmValueDecoderTest {
     }
 
     @Test
+    fun preservesSmallAndLargeFiniteTpmsReadings() {
+        val result = GwmValueDecoder.parseTpms(
+            "{0.2,-60.0,700.0,180.0,6.5,24.0,80.0,25.0}",
+        )
+
+        assertEquals(2.9, result.pressurePsi[0]!!, 0.1)
+        assertEquals(101.5, result.pressurePsi[1]!!, 0.1)
+        assertEquals(6.5, result.pressurePsi[2]!!, 0.0)
+        assertEquals(-60.0, result.temperatureC[0]!!, 0.0)
+        assertEquals(180.0, result.temperatureC[1]!!, 0.0)
+    }
+
+    @Test
     fun decodesKnownDriveModesWithoutInventingUnknownLabels() {
         assertEquals("NORMAL", GwmValueDecoder.driveModeLabel("0"))
         assertEquals("SAND", GwmValueDecoder.driveModeLabel("4"))
