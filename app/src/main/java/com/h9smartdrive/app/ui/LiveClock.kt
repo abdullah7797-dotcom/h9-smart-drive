@@ -39,4 +39,4 @@ internal fun rememberCurrentTimeMillis(): Long {
 }
 
 private fun formatCurrentTime(pattern: String, nowMillis: Long): String =
-    SimpleDateFormat(pattern, Locale.getDefault()).format(Date(nowMillis))
+    SimpleDateFormat(pattern, Locale.US).format(Date(nowMillis)).toEnglishNumerals()

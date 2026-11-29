@@ -339,7 +339,7 @@ private fun SpeedCard(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modif
             Column(Modifier.width(116.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (arabic) "السرعة" else "SPEED", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 Spacer(Modifier.height(18.dp))
-                Text(vehicle.gear.value ?: "—", color = Accent, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                Text((vehicle.gear.value ?: "—").toEnglishNumerals(), color = Accent, fontSize = 44.sp, fontWeight = FontWeight.Bold)
                 Text(display(vehicle.rpm, " RPM"), fontSize = 13.sp)
                 Spacer(Modifier.height(14.dp))
                 SourceLabel(vehicle.speedKph.source, arabic)
@@ -490,7 +490,7 @@ private fun OffRoadScreen(vehicle: VehicleSnapshot, arabic: Boolean) {
             H9Card(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                     SectionHeader(if (arabic) "الموقع" else "Location", Icons.Rounded.LocationOn)
-                    Text("${vehicle.latitude.value?.let { "%.4f".format(it) } ?: "—"}, ${vehicle.longitude.value?.let { "%.4f".format(it) } ?: "—"}", fontSize = 18.sp)
+                    Text("${vehicle.latitude.value?.let { "%.4f".format(Locale.US, it) } ?: "—"}, ${vehicle.longitude.value?.let { "%.4f".format(Locale.US, it) } ?: "—"}", fontSize = 18.sp)
                     SourceLabel(vehicle.latitude.source, arabic)
                 }
             }
@@ -676,7 +676,7 @@ private fun MetricCard(title: String, value: String, icon: ImageVector, color: C
                 Spacer(Modifier.width(10.dp))
                 Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(value, fontSize = 26.sp, fontWeight = FontWeight.Light)
+            Text(value.toEnglishNumerals(), fontSize = 26.sp, fontWeight = FontWeight.Light)
             SourceLabel(source, arabic)
         }
     }
@@ -706,7 +706,7 @@ private fun StatusRow(label: String, value: String, color: Color) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Box(Modifier.size(6.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(7.dp))
-        Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(value.toEnglishNumerals(), color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -714,7 +714,7 @@ private fun StatusRow(label: String, value: String, color: Color) {
 private fun DiagnosticRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.width(112.dp))
-        Text(value, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value.toEnglishNumerals(), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -756,8 +756,8 @@ private fun ProgressTrack(progress: Float, color: Color) {
     }
 }
 
-private fun <T> display(reading: Reading<T>, suffix: String): String = reading.value?.let { "$it$suffix" } ?: "—"
-private fun display(reading: Reading<Double>, suffix: String, decimals: Int): String = reading.value?.let { "%.${decimals}f%s".format(Locale.US, it, suffix) } ?: "—"
+private fun <T> display(reading: Reading<T>, suffix: String): String = reading.value?.let { "$it$suffix".toEnglishNumerals() } ?: "—"
+private fun display(reading: Reading<Double>, suffix: String, decimals: Int): String = reading.value?.let { "%.${decimals}f%s".format(Locale.US, it, suffix).toEnglishNumerals() } ?: "—"
 private fun yesNo(value: Boolean, arabic: Boolean) = if (value) (if (arabic) "نعم" else "Yes") else (if (arabic) "لا" else "No")
 
 private fun launchMaps(context: Context) {

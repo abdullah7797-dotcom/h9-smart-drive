@@ -33,7 +33,7 @@ internal fun rememberPrayerStatus(vehicle: VehicleSnapshot, arabic: Boolean): Pr
     val gregorianDate = remember(nowMillis / 60_000L, arabic, timeZone.id) {
         SimpleDateFormat(if (arabic) "d MMMM yyyy 'م'" else "d MMMM yyyy", locale).apply {
             this.timeZone = timeZone
-        }.format(Date(nowMillis))
+        }.format(Date(nowMillis)).toEnglishNumerals()
     }
 
     val latitude = vehicle.latitude.value?.let { round(it * 100.0) / 100.0 }
@@ -65,8 +65,8 @@ internal fun rememberPrayerStatus(vehicle: VehicleSnapshot, arabic: Boolean): Pr
     val prayerName = if (arabic) timing.prayer.labelAr else timing.prayer.labelEn
     val prayerTime = SimpleDateFormat(if (arabic) "h:mm a" else "h:mm a", locale).apply {
         this.timeZone = timeZone
-    }.format(Date(timing.prayerTimeMillis))
-    val duration = formatDuration(timing.durationMillis, arabic)
+    }.format(Date(timing.prayerTimeMillis)).toEnglishNumerals()
+    val duration = formatDuration(timing.durationMillis)
 
     return when (timing.mode) {
         PrayerTimingMode.NOW -> PrayerStatusUi(
@@ -105,21 +105,15 @@ private fun formatHijriDate(nowMillis: Long, timeZone: TimeZone, arabic: Boolean
         "Muharram", "Safar", "Rabi I", "Rabi II", "Jumada I", "Jumada II",
         "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qidah", "Dhu al-Hijjah",
     )
-    val day = calendar.get(Calendar.DAY_OF_MONTH).toString().localizedDigits(arabic)
-    val year = calendar.get(Calendar.YEAR).toString().localizedDigits(arabic)
+    val day = calendar.get(Calendar.DAY_OF_MONTH).toString().toEnglishNumerals()
+    val year = calendar.get(Calendar.YEAR).toString().toEnglishNumerals()
     val month = (if (arabic) monthsAr else monthsEn)[calendar.get(Calendar.MONTH)]
     return if (arabic) "$day $month $year هـ" else "$day $month $year AH"
 }
 
-private fun formatDuration(durationMillis: Long, arabic: Boolean): String {
+private fun formatDuration(durationMillis: Long): String {
     val totalMinutes = (durationMillis.coerceAtLeast(0L) / 60_000L).toInt()
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
-    return "%02d:%02d".format(Locale.US, hours, minutes).localizedDigits(arabic)
-}
-
-private fun String.localizedDigits(arabic: Boolean): String {
-    if (!arabic) return this
-    val digits = "٠١٢٣٤٥٦٧٨٩"
-    return map { char -> if (char in '0'..'9') digits[char - '0'] else char }.joinToString("")
+    return "%02d:%02d".format(Locale.US, hours, minutes).toEnglishNumerals()
 }

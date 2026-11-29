@@ -8,8 +8,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -78,9 +81,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -89,10 +89,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,54 +117,9 @@ import com.h9smartdrive.app.data.update.UpdatePhase
 import com.h9smartdrive.app.data.vehicle.Reading
 import com.h9smartdrive.app.data.vehicle.TireState
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
+import com.h9smartdrive.app.R
 import java.text.NumberFormat
 import java.util.Locale
-
-private val LightScheme = lightColorScheme(
-    primary = Color(0xFF176783),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFA4DBF6),
-    onPrimaryContainer = Color(0xFF003548),
-    secondary = Color(0xFF4D5F92),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDCE2FF),
-    onSecondaryContainer = Color(0xFF18264E),
-    tertiary = Color(0xFF56648E),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDCE2FF),
-    onTertiaryContainer = Color(0xFF17264D),
-    background = Color(0xFFF6F8FC),
-    onBackground = Color(0xFF17202A),
-    surface = Color(0xFFF6F8FC),
-    onSurface = Color(0xFF17202A),
-    surfaceVariant = Color(0xFFE2E8ED),
-    onSurfaceVariant = Color(0xFF414A51),
-    outline = Color(0xFF717A82),
-    error = Color(0xFFBA1A1A),
-)
-
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF8FCFED),
-    onPrimary = Color(0xFF003548),
-    primaryContainer = Color(0xFF0A4E67),
-    onPrimaryContainer = Color(0xFFC2E8FA),
-    secondary = Color(0xFFBAC6FA),
-    onSecondary = Color(0xFF22315B),
-    secondaryContainer = Color(0xFF394873),
-    onSecondaryContainer = Color(0xFFDCE2FF),
-    tertiary = Color(0xFFBEC7F5),
-    onTertiary = Color(0xFF28335D),
-    tertiaryContainer = Color(0xFF3E4974),
-    onTertiaryContainer = Color(0xFFDCE2FF),
-    background = Color(0xFF101417),
-    onBackground = Color(0xFFE1E7EC),
-    surface = Color(0xFF101417),
-    onSurface = Color(0xFFE1E7EC),
-    surfaceVariant = Color(0xFF41484D),
-    onSurfaceVariant = Color(0xFFC1C8CE),
-    outline = Color(0xFF8B9298),
-    error = Color(0xFFFFB4AB),
-)
 
 private enum class CarScreen(
     val ar: String,
@@ -185,10 +144,7 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingDoorAction by remember { mutableStateOf<DoorAction?>(null) }
 
-    MaterialTheme(
-        colorScheme = if (state.settings.darkMode) DarkScheme else LightScheme,
-        typography = Typography(),
-    ) {
+    H9AutomotiveTheme(darkTheme = state.settings.darkMode) {
         CompositionLocalProvider(
             LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
         ) {
@@ -203,43 +159,42 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
                 ) {
                     val shellWidth = maxWidth.coerceAtMost(1600.dp)
                     val shellHeight = maxHeight.coerceAtMost(900.dp)
-                    Row(
+                    Column(
                         Modifier
                             .width(shellWidth)
                             .height(shellHeight)
-                            .padding(18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CarNavigationRail(selected, arabic) { selected = it }
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        CarHeader(
+                            screen = selected,
+                            vehicle = state.vehicle,
+                            update = state.update,
+                            arabic = arabic,
+                            onUpdateClick = { showUpdateDialog = true },
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         ) {
-                            CarHeader(
-                                screen = selected,
-                                vehicle = state.vehicle,
-                                update = state.update,
-                                arabic = arabic,
-                                onUpdateClick = { showUpdateDialog = true },
-                            )
-                            Box(Modifier.fillMaxWidth().weight(1f)) {
-                                when (selected) {
-                                    CarScreen.HOME -> HomeLandscape(
-                                        vehicle = state.vehicle,
-                                        doorControl = state.doorControl,
-                                        arabic = arabic,
-                                        onDoorAction = { pendingDoorAction = it },
-                                    )
-                                    CarScreen.OFFROAD -> OffRoadLandscape(state.vehicle, arabic)
-                                    CarScreen.VEHICLE -> VehicleLandscape(state.vehicle, arabic)
-                                    CarScreen.MAPS -> LauncherLandscape(CarScreen.MAPS, arabic)
-                                    CarScreen.RADIO -> LauncherLandscape(CarScreen.RADIO, arabic)
-                                    CarScreen.MEDIA -> LauncherLandscape(CarScreen.MEDIA, arabic)
-                                    CarScreen.APPS -> AppsLandscape(arabic)
-                                    CarScreen.SETTINGS -> SettingsLandscape(state, arabic, viewModel)
-                                }
+                            when (selected) {
+                                CarScreen.HOME -> HomeLandscape(
+                                    vehicle = state.vehicle,
+                                    doorControl = state.doorControl,
+                                    arabic = arabic,
+                                    onDoorAction = { pendingDoorAction = it },
+                                )
+                                CarScreen.OFFROAD -> OffRoadLandscape(state.vehicle, arabic)
+                                CarScreen.VEHICLE -> VehicleLandscape(state.vehicle, arabic)
+                                CarScreen.MAPS -> LauncherLandscape(CarScreen.MAPS, arabic)
+                                CarScreen.RADIO -> LauncherLandscape(CarScreen.RADIO, arabic)
+                                CarScreen.MEDIA -> LauncherLandscape(CarScreen.MEDIA, arabic)
+                                CarScreen.APPS -> AppsLandscape(arabic)
+                                CarScreen.SETTINGS -> SettingsLandscape(state, arabic, viewModel)
                             }
                         }
+                        CarNavigationBar(selected, arabic) { selected = it }
                     }
                 }
             }
@@ -269,42 +224,53 @@ fun H9SmartDriveApp(viewModel: H9ViewModel) {
 }
 
 @Composable
-private fun CarNavigationRail(current: CarScreen, arabic: Boolean, onSelect: (CarScreen) -> Unit) {
+private fun CarNavigationBar(current: CarScreen, arabic: Boolean, onSelect: (CarScreen) -> Unit) {
     Surface(
-        modifier = Modifier.width(82.dp).fillMaxHeight(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().height(72.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = H9Theme.colors.secondaryBackground,
+        tonalElevation = 0.dp,
     ) {
-        Column(
-            Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Surface(
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.width(78.dp).fillMaxHeight(),
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("H9", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("H9", fontSize = 22.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                 }
             }
             CarScreen.entries.forEach { item ->
                 val active = item == current
                 Surface(
                     modifier = Modifier
-                        .size(54.dp)
+                        .weight(1f)
+                        .fillMaxHeight()
                         .clickable { onSelect(item) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = .12f) else Color.Transparent,
+                    contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Icon(
                             item.icon,
                             contentDescription = if (arabic) item.ar else item.en,
-                            modifier = Modifier.size(25.dp),
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            if (arabic) item.ar else item.en,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -323,36 +289,40 @@ private fun CarHeader(
 ) {
     val time = rememberLiveTime()
     Row(
-        Modifier.fillMaxWidth().height(72.dp),
+        Modifier.fillMaxWidth().height(62.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (screen == CarScreen.HOME) {
-                    if (arabic) "مرحبًا بك في H9" else "Welcome to H9"
-                } else if (arabic) screen.ar else screen.en,
-                style = MaterialTheme.typography.headlineMedium,
+                "HAVAL",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("H9", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(22.dp))
+            Box(Modifier.width(1.dp).height(24.dp).background(H9Theme.colors.divider))
+            Spacer(Modifier.width(22.dp))
+            Text(
+                text = if (arabic) screen.ar else screen.en,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                if (arabic) "قيادة آمنة · $time" else "Drive safely · $time",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             HeaderChip(Icons.Rounded.Cloud, temperature(vehicle, arabic))
             HeaderChip(Icons.Rounded.Wifi, connectionLabel(vehicle, arabic))
             if (update.showUpdateIcon) {
                 Surface(
                     modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = .14f),
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
                     IconButton(onClick = onUpdateClick) {
                         Icon(
@@ -364,13 +334,14 @@ private fun CarHeader(
             }
             Surface(
                 modifier = Modifier.size(52.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Transparent,
             ) {
                 IconButton(onClick = {}) {
                     Icon(Icons.Rounded.Notifications, if (arabic) "التنبيهات" else "Notifications")
                 }
             }
+            Text(time, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -378,17 +349,17 @@ private fun CarHeader(
 @Composable
 private fun HeaderChip(icon: ImageVector, label: String) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(icon, null, modifier = Modifier.size(22.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(label.toEnglishNumerals(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -416,13 +387,13 @@ private fun UpdateDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (info != null) {
                     Text(
-                        if (arabic) "الإصدار ${info.versionName} · ${fileSize(info.sizeBytes, arabic)}"
-                        else "Version ${info.versionName} · ${fileSize(info.sizeBytes, arabic)}",
+                        (if (arabic) "الإصدار ${info.versionName} · ${fileSize(info.sizeBytes, arabic)}"
+                        else "Version ${info.versionName} · ${fileSize(info.sizeBytes, arabic)}").toEnglishNumerals(),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (info.releaseNotes.isNotBlank()) {
                         Text(
-                            info.releaseNotes.take(900),
+                            info.releaseNotes.take(900).toEnglishNumerals(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 9,
@@ -446,11 +417,11 @@ private fun UpdateDialog(
                         else "Download, checksum, and signature verification passed.",
                     )
                     UpdatePhase.INSTALL_PERMISSION_REQUIRED -> Text(
-                        update.message ?: if (arabic) "اسمح بالتثبيت ثم حاول مرة أخرى" else "Allow installation, then try again",
+                        (update.message ?: if (arabic) "اسمح بالتثبيت ثم حاول مرة أخرى" else "Allow installation, then try again").toEnglishNumerals(),
                         color = MaterialTheme.colorScheme.error,
                     )
                     UpdatePhase.FAILED -> Text(
-                        update.message ?: if (arabic) "تعذر إكمال التحديث" else "The update could not be completed",
+                        (update.message ?: if (arabic) "تعذر إكمال التحديث" else "The update could not be completed").toEnglishNumerals(),
                         color = MaterialTheme.colorScheme.error,
                     )
                     UpdatePhase.CHECKING -> Row(
@@ -498,11 +469,283 @@ private fun HomeLandscape(
     arabic: Boolean,
     onDoorAction: (DoorAction) -> Unit,
 ) {
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        SpeedHero(vehicle, arabic, Modifier.weight(1.34f))
-        VehicleStatusPane(vehicle, doorControl, arabic, onDoorAction, Modifier.weight(.92f))
-        JourneyPane(vehicle, arabic, Modifier.weight(.74f))
+    Column(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    SpeedCluster(vehicle, arabic, Modifier.weight(.25f))
+                }
+                VehicleStage(vehicle, arabic, Modifier.weight(.50f))
+                CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    VehicleControlCluster(vehicle, doorControl, arabic, onDoorAction, Modifier.weight(.25f))
+                }
+            }
+        }
+        OperationalMetrics(vehicle, arabic)
     }
+}
+
+@Composable
+private fun SpeedCluster(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
+    val prayer = rememberPrayerStatus(vehicle, arabic)
+    Column(
+        modifier
+            .fillMaxHeight()
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                if (arabic) "السرعة الحالية" else "CURRENT SPEED",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = if (arabic) 0.sp else 1.5.sp,
+            )
+            Text(
+                sourceName(vehicle.speedKph.source, arabic),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                number(vehicle.speedKph.value, arabic),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+            Text(
+                if (arabic) "كم/س" else "km/h",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 14.dp),
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ((vehicle.speedKph.value ?: 0.0) / 200.0).toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = H9Theme.colors.divider,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            CompactDrivingStat(vehicle.gear.value ?: "—", if (arabic) "الناقل" else "Gear")
+            CompactDrivingStat(vehicle.driveMode.value ?: "—", if (arabic) "الوضع" else "Mode")
+            CompactDrivingStat(number(vehicle.rpm.value, arabic), if (arabic) "د/د" else "RPM")
+        }
+        PrayerSummary(prayer)
+    }
+}
+
+@Composable
+private fun CompactDrivingStat(value: String, label: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            value.toEnglishNumerals(),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun VehicleStage(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(34.dp))
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            H9Theme.colors.ambient.copy(alpha = .72f),
+                            H9Theme.colors.ambient.copy(alpha = .22f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.h9_vehicle_hero),
+                contentDescription = if (arabic) "سيارة Haval H9 بيضاء" else "White Haval H9 vehicle",
+                modifier = Modifier.fillMaxWidth(.94f).aspectRatio(1.70f),
+                contentScale = ContentScale.Fit,
+            )
+            TireFloatingLabel(
+                pressure = vehicle.tires.frontLeftPsi,
+                temperature = vehicle.tires.frontLeftTempC,
+                arabic = arabic,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 46.dp),
+            )
+            TireFloatingLabel(
+                pressure = vehicle.tires.rearLeftPsi,
+                temperature = vehicle.tires.rearLeftTempC,
+                arabic = arabic,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 44.dp),
+            )
+            TireFloatingLabel(
+                pressure = vehicle.tires.frontRightPsi,
+                temperature = vehicle.tires.frontRightTempC,
+                arabic = arabic,
+                endAligned = true,
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 78.dp),
+            )
+            TireFloatingLabel(
+                pressure = vehicle.tires.rearRightPsi,
+                temperature = vehicle.tires.rearRightTempC,
+                arabic = arabic,
+                endAligned = true,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 56.dp),
+            )
+            Text(
+                if (arabic) "HAVAL H9 · 2025" else "HAVAL H9 · 2025",
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 1.2.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TireFloatingLabel(
+    pressure: Reading<Double>,
+    temperature: Reading<Double>,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+    endAligned: Boolean = false,
+) {
+    Column(
+        modifier,
+        horizontalAlignment = if (endAligned) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                number(pressure.value, arabic, 1),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+            Text("psi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+        }
+        Box(Modifier.width(54.dp).height(1.dp).background(H9Theme.colors.divider))
+        Text(
+            valueWithUnit(temperature, "°C", arabic),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                fontFeatureSettings = "tnum",
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun VehicleControlCluster(
+    vehicle: VehicleSnapshot,
+    doorControl: DoorControlState,
+    arabic: Boolean,
+    onDoorAction: (DoorAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    Column(
+        modifier
+            .fillMaxHeight()
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (arabic) "الوقود" else "FUEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    number(vehicle.fuelPercent.value, arabic),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                        fontFeatureSettings = "tnum",
+                    ),
+                )
+                Text("%", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            LinearProgressIndicator(
+                progress = { ((vehicle.fuelPercent.value ?: 0) / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = H9Theme.colors.success,
+                trackColor = H9Theme.colors.divider,
+            )
+            Text(
+                if (arabic) "المدى المتوقع ${valueWithUnit(vehicle.rangeKm, " كم", arabic)}" else "Estimated range ${valueWithUnit(vehicle.rangeKm, " km", arabic)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DoorControlCard(vehicle, doorControl, arabic, onDoorAction)
+        TextButton(
+            onClick = { launchMaps(context, arabic) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
+            Icon(Icons.Rounded.Map, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (arabic) "فتح الخريطة" else "Open map", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun OperationalMetrics(vehicle: VehicleSnapshot, arabic: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OperationalMetric(Icons.Rounded.Route, if (arabic) "مسافة الرحلة" else "Trip", valueWithUnit(vehicle.currentTripKm, if (arabic) " كم" else " km", arabic, 1), Modifier.weight(1f))
+        VerticalDivider()
+        OperationalMetric(Icons.Rounded.LocalGasStation, if (arabic) "متوسط الاستهلاك" else "Average", valueWithUnit(vehicle.averageFuelConsumptionL100Km, if (arabic) " ل/100كم" else " L/100km", arabic, 1), Modifier.weight(1f))
+        VerticalDivider()
+        OperationalMetric(Icons.Rounded.Thermostat, if (arabic) "الخارج" else "Outside", valueWithUnit(vehicle.outsideTempC, "°C", arabic, 1), Modifier.weight(1f))
+        VerticalDivider()
+        OperationalMetric(Icons.Rounded.BatteryChargingFull, if (arabic) "البطارية" else "Battery", valueWithUnit(vehicle.batteryVoltage, " V", arabic, 1), Modifier.weight(1f))
+        VerticalDivider()
+        OperationalMetric(Icons.Rounded.Speed, if (arabic) "عزم المحرك" else "Torque", valueWithUnit(vehicle.engineTorqueNm, " Nm", arabic), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun OperationalMetric(icon: ImageVector, label: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(icon, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                value.toEnglishNumerals(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerticalDivider() {
+    Box(Modifier.width(1.dp).height(38.dp).background(H9Theme.colors.divider))
 }
 
 @Composable
@@ -548,44 +791,38 @@ private fun SpeedHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Modif
 
 @Composable
 private fun PrayerSummary(prayer: PrayerStatusUi) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                prayer.hijriDate,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                prayer.gregorianDate,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                prayer.headline,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (prayer.isPostAdhan) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                prayer.supporting,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(H9Theme.colors.divider))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            prayer.hijriDate,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            prayer.gregorianDate,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            prayer.headline,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (prayer.isPostAdhan) H9Theme.colors.warning else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            prayer.supporting,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -632,13 +869,13 @@ private fun DoorControlCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(18.dp),
+        color = H9Theme.colors.secondaryBackground,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -648,12 +885,12 @@ private fun DoorControlCard(
                 Column(Modifier.weight(1f)) {
                     Text(status, fontWeight = FontWeight.SemiBold)
                     Text(
-                        vehicle.doorStatus.value?.let {
+                vehicle.doorStatus.value?.toEnglishNumerals()?.let {
                             if (arabic) "حالة السيارة: $it" else "Vehicle status: $it"
-                        } ?: detail,
+                        } ?: detail.toEnglishNumerals(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -667,7 +904,7 @@ private fun DoorControlCard(
                 Button(
                     onClick = { onAction(DoorAction.LOCK) },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Rounded.Lock, null)
                     Spacer(Modifier.width(8.dp))
@@ -676,7 +913,7 @@ private fun DoorControlCard(
                 FilledTonalButton(
                     onClick = { onAction(DoorAction.UNLOCK) },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Rounded.LockOpen, null)
                     Spacer(Modifier.width(8.dp))
@@ -685,7 +922,7 @@ private fun DoorControlCard(
             }
             if (vehicle.doorStatus.value != null) {
                 Text(
-                    detail,
+                    detail.toEnglishNumerals(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -834,8 +1071,8 @@ private fun CompassHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mod
         modifier = modifier,
         shape = RoundedCornerShape(32.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = H9Theme.colors.secondaryBackground,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Column(
@@ -851,8 +1088,8 @@ private fun CompassHero(vehicle: VehicleSnapshot, arabic: Boolean, modifier: Mod
             Surface(
                 modifier = Modifier.size(220.dp),
                 shape = RoundedCornerShape(48.dp),
-                color = MaterialTheme.colorScheme.tertiary,
-                contentColor = MaterialTheme.colorScheme.onTertiary,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = .12f),
+                contentColor = MaterialTheme.colorScheme.primary,
             ) {
                 Column(
                     Modifier.fillMaxSize(),
@@ -892,9 +1129,9 @@ private fun ReadinessPane(vehicle: VehicleSnapshot, arabic: Boolean, modifier: M
 @Composable
 private fun WaypointsPane(arabic: Boolean, modifier: Modifier = Modifier) {
     InfoPane(modifier, if (arabic) "نقاط المسار" else "Waypoints") {
-        Waypoint(Icons.Rounded.Flag, if (arabic) "البداية" else "Start", if (arabic) "٠٫٠ كم" else "0.0 km")
-        Waypoint(Icons.Rounded.LocationOn, if (arabic) "المخيم" else "Camp", if (arabic) "١٢٫٤ كم" else "12.4 km")
-        Waypoint(Icons.Rounded.WaterDrop, if (arabic) "الماء" else "Water", if (arabic) "٢١٫٨ كم" else "21.8 km")
+        Waypoint(Icons.Rounded.Flag, if (arabic) "البداية" else "Start", if (arabic) "0.0 كم" else "0.0 km")
+        Waypoint(Icons.Rounded.LocationOn, if (arabic) "المخيم" else "Camp", if (arabic) "12.4 كم" else "12.4 km")
+        Waypoint(Icons.Rounded.WaterDrop, if (arabic) "الماء" else "Water", if (arabic) "21.8 كم" else "21.8 km")
         Spacer(Modifier.weight(1f))
         PrimaryAction(Icons.Rounded.Route, if (arabic) "بدء المسار" else "Start trail") {}
     }
@@ -934,10 +1171,11 @@ private fun VehicleLandscape(vehicle: VehicleSnapshot, arabic: Boolean) {
 @Composable
 private fun LauncherLandscape(screen: CarScreen, arabic: Boolean) {
     val context = LocalContext.current
-    Card(
+    Surface(
         Modifier.fillMaxSize(),
         shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        color = H9Theme.colors.secondaryBackground,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
             Modifier.fillMaxSize().padding(40.dp),
@@ -947,8 +1185,8 @@ private fun LauncherLandscape(screen: CarScreen, arabic: Boolean) {
             Surface(
                 modifier = Modifier.size(230.dp),
                 shape = RoundedCornerShape(64.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = .12f),
+                contentColor = MaterialTheme.colorScheme.primary,
             ) { Box(contentAlignment = Alignment.Center) { Icon(screen.icon, null, modifier = Modifier.size(112.dp)) } }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Text(if (arabic) screen.ar else screen.en, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
@@ -956,7 +1194,7 @@ private fun LauncherLandscape(screen: CarScreen, arabic: Boolean) {
                     if (arabic) "افتح تطبيق السيارة الأصلي المتوافق للتحكم الآمن دون تجاوز صلاحيات النظام."
                     else "Open the compatible native car app for safe control without bypassing system permissions.",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.widthIn(max = 560.dp),
                 )
                 PrimaryAction(Icons.AutoMirrored.Rounded.OpenInNew, if (arabic) "فتح التطبيق" else "Open app") {
@@ -990,8 +1228,8 @@ private fun AppPane(icon: ImageVector, title: String, modifier: Modifier, onClic
             Surface(
                 modifier = Modifier.size(72.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = .10f),
+                contentColor = MaterialTheme.colorScheme.primary,
             ) { Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(38.dp)) } }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
@@ -1051,8 +1289,8 @@ private fun ConnectionSettingsContent(state: H9UiState, arabic: Boolean, viewMod
         contentColor = if (connected != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onBackground,
     ) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(statusTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(statusDetail, style = MaterialTheme.typography.bodyMedium)
+            Text(statusTitle.toEnglishNumerals(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(statusDetail.toEnglishNumerals(), style = MaterialTheme.typography.bodyMedium)
         }
     }
 
@@ -1160,7 +1398,7 @@ private fun SystemReportContent(state: H9UiState, arabic: Boolean) {
             Text(
                 pkg.services.take(3).joinToString("\n") { service ->
                     "• ${service.name.substringAfterLast('.')}" + (service.permission?.let { " · ${it.substringAfterLast('.')}" } ?: "")
-                },
+                }.toEnglishNumerals(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1183,7 +1421,7 @@ private fun DiagnosticPane(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = H9Theme.colors.secondaryBackground),
     ) {
         val base = if (scrollable) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
         Column(
@@ -1206,7 +1444,7 @@ private fun InfoPane(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = H9Theme.colors.secondaryBackground),
     ) {
         Column(
             Modifier
@@ -1233,16 +1471,16 @@ private fun MetricRow(icon: ImageVector, label: String, value: String, note: Str
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(note.toEnglishNumerals(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(value.toEnglishNumerals(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun HeroStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(value.toEnglishNumerals(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1257,7 +1495,7 @@ private fun Waypoint(icon: ImageVector, label: String, distance: String) {
             Icon(icon, null)
             Spacer(Modifier.width(10.dp))
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(distance, fontWeight = FontWeight.Medium)
+            Text(distance.toEnglishNumerals(), fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -1299,7 +1537,7 @@ private fun LargeValue(value: String, label: String) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(value.toEnglishNumerals(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1344,13 +1582,12 @@ private fun connectionLabel(vehicle: VehicleSnapshot, arabic: Boolean): String {
     }
 }
 
-private fun number(value: Number?, arabic: Boolean, decimals: Int = 0): String {
+private fun number(value: Number?, @Suppress("UNUSED_PARAMETER") arabic: Boolean, decimals: Int = 0): String {
     if (value == null) return "—"
-    val locale = if (arabic) Locale.forLanguageTag("ar") else Locale.US
-    return NumberFormat.getNumberInstance(locale).apply {
+    return NumberFormat.getNumberInstance(Locale.US).apply {
         minimumFractionDigits = decimals
         maximumFractionDigits = decimals
-    }.format(value)
+    }.format(value).toEnglishNumerals()
 }
 
 private fun fileSize(bytes: Long, arabic: Boolean): String {
