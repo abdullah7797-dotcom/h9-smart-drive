@@ -151,11 +151,17 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         _snapshots.value = snapshot
         val liveCount = snapshot.availableReadingCount()
         val rawCount = rawValues.count { it != null }
+        val compassSignal = COMPASS_INDEXES.firstOrNull {
+            GwmValueDecoder.compassDegrees(rawValues.getOrNull(it)) != null
+        }?.let(DATA_IDS::get)
+        val speedDetail = rawValues.getOrNull(INDEX_SPEED)?.let { " · سرعة GWM الخام $it" }.orEmpty()
+        val compassDetail = compassSignal?.let { " · بوصلة GWM $it" }.orEmpty()
         _status.value = if (liveCount > 0) {
             ProviderStatus(
                 true,
                 true,
                 "H9 SA8155 · $liveCount قيمة معروضة · $rawCount إشارة خام" +
+                    speedDetail + compassDetail +
                     if (listenerRegistered) " · تحديث لحظي" else " · تحديث دوري",
             )
         } else {
@@ -291,6 +297,11 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
             wheelRearLeftKph = reading(number(INDEX_WHEEL_REAR_LEFT, 0.0, 350.0)),
             wheelRearRightKph = reading(number(INDEX_WHEEL_REAR_RIGHT, 0.0, 350.0)),
             engineTorqueNm = reading(number(INDEX_ENGINE_TORQUE, -2_000.0, 2_000.0)),
+            headingDegrees = reading(
+                COMPASS_INDEXES.firstNotNullOfOrNull { index ->
+                    GwmValueDecoder.compassDegrees(text(index))
+                },
+            ),
             tires = TireState(
                 frontLeftPsi = reading(tpms.pressurePsi.getOrNull(0)),
                 frontRightPsi = reading(tpms.pressurePsi.getOrNull(1)),
@@ -312,6 +323,7 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         frontDifferentialLocked.value, rearDifferentialLocked.value, doorStatus.value,
         steeringAngleDeg.value, wheelFrontLeftKph.value, wheelFrontRightKph.value,
         wheelRearLeftKph.value, wheelRearRightKph.value, engineTorqueNm.value,
+        headingDegrees.value,
         tires.frontLeftPsi.value, tires.frontRightPsi.value, tires.rearLeftPsi.value,
         tires.rearRightPsi.value, tires.frontLeftTempC.value, tires.frontRightTempC.value,
         tires.rearLeftTempC.value, tires.rearRightTempC.value,
@@ -393,6 +405,7 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         const val INDEX_REAR_DIFFERENTIAL_LOCK = 33
         const val INDEX_AVERAGE_SPEED_SINCE_RESET = 34
         const val INDEX_AVERAGE_SPEED_SINCE_STARTUP = 35
+        val COMPASS_INDEXES = 36..47
 
         val DATA_IDS = arrayOf(
             "car.basic.vehicle_speed",
@@ -431,6 +444,18 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
             "car.ipk_light.rear_differential_lock_indicator",
             "car.basic.vehicle_speed_since_reset",
             "car.basic.avg_vehicle_speed_since_startup",
+            "car.basic.compass",
+            "car.basic.compass_angle",
+            "car.basic.heading",
+            "car.basic.azimuth",
+            "car.off_road_info.compass",
+            "car.off_road_info.compass_angle",
+            "car.off_road_info.heading",
+            "car.off_road_info.azimuth",
+            "car.navigation.heading",
+            "car.navigation.azimuth",
+            "car.off_road_info.direction",
+            "car.off_road_info.compass_heading",
         )
     }
 }

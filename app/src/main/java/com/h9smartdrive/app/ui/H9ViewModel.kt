@@ -16,16 +16,21 @@ import com.h9smartdrive.app.data.vehicle.DoorControlManager
 import com.h9smartdrive.app.data.vehicle.DoorControlState
 import com.h9smartdrive.app.data.vehicle.VehicleDataManager
 import com.h9smartdrive.app.data.vehicle.VehicleSnapshot
+import com.h9smartdrive.app.data.weather.WeatherRepository
+import com.h9smartdrive.app.data.weather.WeatherState
 import com.h9smartdrive.app.diagnostics.SystemDiagnostics
 import com.h9smartdrive.app.diagnostics.VehicleSystemInspector
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.round
 
 data class H9UiState(
     val vehicle: VehicleSnapshot = VehicleSnapshot(),
@@ -34,6 +39,7 @@ data class H9UiState(
     val update: AppUpdateState = AppUpdateState(),
     val doorControl: DoorControlState = DoorControlState(),
     val maintenance: List<MaintenanceEntity> = emptyList(),
+    val weather: WeatherState = WeatherState(),
 )
 
 class H9ViewModel(application: Application) : AndroidViewModel(application) {
@@ -44,8 +50,9 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     private val doorControlManager = DoorControlManager(application, viewModelScope)
     private val maintenanceDao = (application as H9Application).database.dao()
     private val maintenance = maintenanceDao.observeMaintenance()
+    private val weatherRepository = WeatherRepository(application)
 
-    val uiState: StateFlow<H9UiState> = combine(
+    private val baseUiState = combine(
         vehicleDataManager.snapshot,
         preferences.settings,
         updateManager.state,
@@ -53,7 +60,18 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
         maintenance,
     ) { vehicle, settings, update, doorControl, maintenanceItems ->
         vehicleDataManager.setDemoMode(settings.demoMode)
-        H9UiState(vehicle, settings, inspector.inspect(), update, doorControl, maintenanceItems)
+        H9UiState(
+            vehicle = vehicle,
+            settings = settings,
+            diagnostics = inspector.inspect(),
+            update = update,
+            doorControl = doorControl,
+            maintenance = maintenanceItems,
+        )
+    }
+
+    val uiState: StateFlow<H9UiState> = combine(baseUiState, weatherRepository.state) { state, weather ->
+        state.copy(weather = weather)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), H9UiState())
 
     init {
@@ -77,6 +95,21 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
+        viewModelScope.launch {
+            vehicleDataManager.snapshot
+                .mapNotNull { vehicle ->
+                    val latitude = vehicle.latitude.value ?: return@mapNotNull null
+                    val longitude = vehicle.longitude.value ?: return@mapNotNull null
+                    round(latitude * 10.0) / 10.0 to round(longitude * 10.0) / 10.0
+                }
+                .distinctUntilChanged()
+                .collectLatest { (latitude, longitude) ->
+                    while (isActive) {
+                        weatherRepository.refresh(latitude, longitude)
+                        delay(WEATHER_REFRESH_INTERVAL_MS)
+                    }
+                }
+        }
     }
 
     fun setDemoMode(enabled: Boolean) = viewModelScope.launch { preferences.setDemoMode(enabled) }
@@ -86,6 +119,7 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
     fun setUse24HourClock(enabled: Boolean) = viewModelScope.launch { preferences.setUse24HourClock(enabled) }
     fun setAutoStart(enabled: Boolean) = viewModelScope.launch { preferences.setAutoStart(enabled) }
     fun setSpeedOffsetKph(offset: Int) = viewModelScope.launch { preferences.setSpeedOffsetKph(offset) }
+    fun setFullscreenMode(enabled: Boolean) = viewModelScope.launch { preferences.setFullscreenMode(enabled) }
     fun checkForUpdate() = viewModelScope.launch { updateManager.checkForUpdate(manual = true) }
     fun downloadUpdate() = viewModelScope.launch { updateManager.downloadUpdate() }
     fun installUpdate() = updateManager.installDownloadedUpdate()
@@ -126,6 +160,7 @@ class H9ViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000L
+        const val WEATHER_REFRESH_INTERVAL_MS = 30 * 60 * 1_000L
     }
 
 }

@@ -9,11 +9,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.h9smartdrive.app.ui.H9SmartDriveApp
 import com.h9smartdrive.app.ui.H9ViewModel
 
 class MainActivity : ComponentActivity() {
+    private var fullscreenMode = false
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
@@ -41,6 +46,28 @@ class MainActivity : ComponentActivity() {
         }.filter(::isRequestableAndMissing)
         if (requested.isNotEmpty()) {
             permissionLauncher.launch(requested.toTypedArray())
+        }
+    }
+
+    fun setFullscreenMode(enabled: Boolean) {
+        if (fullscreenMode == enabled) return
+        fullscreenMode = enabled
+        applyFullscreenMode()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && fullscreenMode) applyFullscreenMode()
+    }
+
+    private fun applyFullscreenMode() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (fullscreenMode) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 

@@ -20,6 +20,9 @@ internal data class PrayerStatusUi(
     val headline: String,
     val supporting: String,
     val isPostAdhan: Boolean = false,
+    val prayerName: String? = null,
+    val prayerTime: String? = null,
+    val timingText: String? = null,
 )
 
 @Composable
@@ -63,6 +66,7 @@ internal fun rememberPrayerStatus(vehicle: VehicleSnapshot, arabic: Boolean): Pr
         )
 
     val prayerName = if (arabic) timing.prayer.labelAr else timing.prayer.labelEn
+    val prayerLabel = if (arabic) "صلاة $prayerName" else prayerName
     val prayerTime = SimpleDateFormat(if (arabic) "h:mm a" else "h:mm a", locale).apply {
         this.timeZone = timeZone
     }.format(Date(timing.prayerTimeMillis)).toEnglishNumerals()
@@ -75,6 +79,9 @@ internal fun rememberPrayerStatus(vehicle: VehicleSnapshot, arabic: Boolean): Pr
             if (arabic) "حان الآن أذان صلاة $prayerName" else "$prayerName adhan is now",
             if (arabic) "وقت الأذان $prayerTime" else "Adhan at $prayerTime",
             isPostAdhan = true,
+            prayerName = prayerLabel,
+            prayerTime = prayerTime,
+            timingText = if (arabic) "حان الآن وقت الأذان" else "Adhan is now",
         )
         PrayerTimingMode.SINCE_ADHAN -> PrayerStatusUi(
             hijriDate,
@@ -82,12 +89,18 @@ internal fun rememberPrayerStatus(vehicle: VehicleSnapshot, arabic: Boolean): Pr
             if (arabic) "مرّ على أذان صلاة $prayerName" else "Time since $prayerName adhan",
             if (arabic) "منذ $duration · الأذان $prayerTime" else "$duration ago · Adhan $prayerTime",
             isPostAdhan = true,
+            prayerName = prayerLabel,
+            prayerTime = prayerTime,
+            timingText = if (arabic) "مرّ على الأذان $duration" else "$duration since adhan",
         )
         PrayerTimingMode.UNTIL_NEXT -> PrayerStatusUi(
             hijriDate,
             gregorianDate,
             if (arabic) "موعد أذان صلاة $prayerName · $prayerTime" else "$prayerName adhan · $prayerTime",
             if (arabic) "الوقت المتبقي $duration" else "$duration remaining",
+            prayerName = prayerLabel,
+            prayerTime = prayerTime,
+            timingText = if (arabic) "الوقت المتبقي $duration" else "$duration remaining",
         )
     }
 }

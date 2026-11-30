@@ -76,3 +76,13 @@ fun MaintenanceEntity.urgencyScore(now: Long, odometerKm: Int?): Double {
     val kilometerScore = kilometersRemaining(odometerKm)?.div(100.0) ?: Double.MAX_VALUE
     return min(dayScore, kilometerScore)
 }
+
+fun List<MaintenanceEntity>.dashboardDueTasks(
+    now: Long,
+    odometerKm: Int?,
+    limit: Int = 2,
+): List<MaintenanceEntity> = asSequence()
+    .filter { it.status(now, odometerKm) == MaintenanceStatus.DUE }
+    .sortedBy { it.urgencyScore(now, odometerKm) }
+    .take(limit.coerceAtLeast(0))
+    .toList()

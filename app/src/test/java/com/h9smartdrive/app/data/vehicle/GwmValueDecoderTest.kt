@@ -6,6 +6,20 @@ import org.junit.Test
 
 class GwmValueDecoderTest {
     @Test
+    fun decodesGwmCompassDegreesAndTenths() {
+        assertEquals(322.0, GwmValueDecoder.compassDegrees("322")!!.toDouble(), 0.0)
+        assertEquals(322.0, GwmValueDecoder.compassDegrees("3220")!!.toDouble(), 0.0)
+        assertEquals(315.0, GwmValueDecoder.compassDegrees("heading=-45")!!.toDouble(), 0.0)
+    }
+
+    @Test
+    fun rejectsInvalidCompassPayloads() {
+        assertNull(GwmValueDecoder.compassDegrees(null))
+        assertNull(GwmValueDecoder.compassDegrees("waiting"))
+        assertNull(GwmValueDecoder.compassDegrees("99999"))
+    }
+
+    @Test
     fun parsesObservedGwmTpmsPressureAndTemperaturePairs() {
         val result = GwmValueDecoder.parseTpms(
             "{2.48922,25.0,2.48922,24.0,2.2559,24.0,2.48922,24.0}",

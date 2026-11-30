@@ -20,6 +20,7 @@ data class UserSettings(
     val use24HourClock: Boolean = true,
     val autoStart: Boolean = false,
     val speedOffsetKph: Int = 0,
+    val fullscreenMode: Boolean = false,
 )
 
 class UserPreferences(private val context: Context) {
@@ -31,6 +32,7 @@ class UserPreferences(private val context: Context) {
         val use24HourClock = booleanPreferencesKey("use_24_hour_clock")
         val autoStart = booleanPreferencesKey("auto_start")
         val speedOffsetKph = intPreferencesKey("speed_offset_kph")
+        val fullscreenMode = booleanPreferencesKey("fullscreen_mode")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { values ->
@@ -42,6 +44,7 @@ class UserPreferences(private val context: Context) {
             use24HourClock = values[Keys.use24HourClock] ?: true,
             autoStart = values[Keys.autoStart] ?: false,
             speedOffsetKph = (values[Keys.speedOffsetKph] ?: 0).coerceIn(-5, 5),
+            fullscreenMode = values[Keys.fullscreenMode] ?: false,
         )
     }
 
@@ -53,6 +56,9 @@ class UserPreferences(private val context: Context) {
     suspend fun setAutoStart(enabled: Boolean) = context.dataStore.edit { it[Keys.autoStart] = enabled }
     suspend fun setSpeedOffsetKph(offset: Int) = context.dataStore.edit {
         it[Keys.speedOffsetKph] = offset.coerceIn(-5, 5)
+    }
+    suspend fun setFullscreenMode(enabled: Boolean) = context.dataStore.edit {
+        it[Keys.fullscreenMode] = enabled
     }
 
     suspend fun isAutoStartEnabled(): Boolean = settings.first().autoStart

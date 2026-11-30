@@ -6,6 +6,20 @@ internal data class TpmsReadings(
 )
 
 internal object GwmValueDecoder {
+    fun compassDegrees(raw: String?): Float? {
+        val value = raw
+            ?.let { COMPASS_NUMBER.find(it)?.value }
+            ?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() }
+            ?: return null
+        val degrees = when {
+            value in -360.0..360.0 -> value
+            value in -3_600.0..3_600.0 -> value / 10.0
+            else -> return null
+        }
+        return (((degrees % 360.0) + 360.0) % 360.0).toFloat()
+    }
+
     fun parseTpms(raw: String?): TpmsReadings {
         if (raw == null) return TpmsReadings()
         val values = raw.trim('{', '}', '[', ']').split(',').map { it.trim().toDoubleOrNull() }
@@ -36,4 +50,6 @@ internal object GwmValueDecoder {
         11 -> "AWD"
         else -> raw
     }
+
+    private val COMPASS_NUMBER = Regex("[-+]?\\d+(?:\\.\\d+)?")
 }
