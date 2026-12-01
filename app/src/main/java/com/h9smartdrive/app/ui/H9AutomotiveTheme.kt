@@ -1,6 +1,7 @@
 package com.h9smartdrive.app.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.h9smartdrive.app.R
 
 @Immutable
@@ -133,6 +135,14 @@ private val H9Typography = Typography(
     labelSmall = TextStyle(fontFamily = ArabicFont, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 18.sp),
 )
 
+private val H9Shapes = Shapes(
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
+)
+
 @Composable
 internal fun H9AutomotiveTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(
@@ -141,6 +151,7 @@ internal fun H9AutomotiveTheme(darkTheme: Boolean, content: @Composable () -> Un
         MaterialTheme(
             colorScheme = if (darkTheme) DarkScheme else LightScheme,
             typography = H9Typography,
+            shapes = H9Shapes,
             content = content,
         )
     }

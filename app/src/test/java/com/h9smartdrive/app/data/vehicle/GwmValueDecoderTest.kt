@@ -20,6 +20,13 @@ class GwmValueDecoderTest {
     }
 
     @Test
+    fun decodesCardinalCompassDirectionsWhileStationary() {
+        assertEquals(0.0, GwmValueDecoder.compassDegrees("NORTH")!!.toDouble(), 0.0)
+        assertEquals(315.0, GwmValueDecoder.compassDegrees("direction=NW")!!.toDouble(), 0.0)
+        assertEquals(225.0, GwmValueDecoder.compassDegrees("جنوب غرب")!!.toDouble(), 0.0)
+    }
+
+    @Test
     fun parsesObservedGwmTpmsPressureAndTemperaturePairs() {
         val result = GwmValueDecoder.parseTpms(
             "{2.48922,25.0,2.48922,24.0,2.2559,24.0,2.48922,24.0}",

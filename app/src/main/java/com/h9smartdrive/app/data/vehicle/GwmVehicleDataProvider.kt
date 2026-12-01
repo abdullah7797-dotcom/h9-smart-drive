@@ -86,7 +86,7 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         pollingJob = providerScope.launch {
             while (isActive) {
                 readAll(binder)?.let(::publish)
-                delay(if (listenerRegistered) LISTENER_SAFETY_POLL_MS else POLL_INTERVAL_MS)
+                delay(if (listenerRegistered) ACTIVE_COMPASS_POLL_MS else POLL_INTERVAL_MS)
             }
         }
     }
@@ -369,7 +369,8 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         const val TRANSACTION_REGISTER_LISTENER = 3
         const val TRANSACTION_UNREGISTER_LISTENER = 4
         const val POLL_INTERVAL_MS = 1_000L
-        const val LISTENER_SAFETY_POLL_MS = 5_000L
+        // Some SA8155 builds notify speed changes but not stationary compass changes.
+        const val ACTIVE_COMPASS_POLL_MS = 500L
         const val STALE_AFTER_MS = 7_000L
 
         const val INDEX_SPEED = 0
@@ -405,7 +406,8 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         const val INDEX_REAR_DIFFERENTIAL_LOCK = 33
         const val INDEX_AVERAGE_SPEED_SINCE_RESET = 34
         const val INDEX_AVERAGE_SPEED_SINCE_STARTUP = 35
-        val COMPASS_INDEXES = 36..47
+        // Prefer the vehicle-fixed off-road compass over navigation bearing, which normally needs motion.
+        val COMPASS_INDEXES = listOf(41, 40, 47, 46, 42, 43, 37, 36, 38, 39, 45, 44)
 
         val DATA_IDS = arrayOf(
             "car.basic.vehicle_speed",

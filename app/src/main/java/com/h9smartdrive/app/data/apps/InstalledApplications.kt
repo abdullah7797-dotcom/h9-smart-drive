@@ -25,6 +25,8 @@ fun loadInstalledApplications(context: Context): List<InstalledApplication> {
     val collator = Collator.getInstance()
     return packageManager
         .getInstalledApplications(PackageManager.GET_META_DATA)
+        .asSequence()
+        .filter { info -> info.enabled && info.packageName != context.packageName }
         .map { info ->
             val packageName = info.packageName
             InstalledApplication(
@@ -37,8 +39,10 @@ fun loadInstalledApplications(context: Context): List<InstalledApplication> {
                 canLaunch = packageManager.getLaunchIntentForPackage(packageName) != null,
             )
         }
+        .filter(InstalledApplication::canLaunch)
         .distinctBy(InstalledApplication::packageName)
         .sortedWith { left, right -> collator.compare(left.label, right.label) }
+        .toList()
 }
 
 fun filterInstalledApplications(

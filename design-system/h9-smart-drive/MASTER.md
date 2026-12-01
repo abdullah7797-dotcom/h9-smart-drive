@@ -33,7 +33,7 @@ The interface is composed as a calm vehicle cockpit, not a collection of Android
 
 - Landscape-first, designed around 1920×1080 and adaptive within the Android Automotive content area.
 - 4/8dp spacing rhythm with larger 16/24/32dp section intervals.
-- Minimum Android touch target: 48dp; principal in-car controls use 52–58dp.
+- Minimum Android touch target: 48dp; principal in-car controls use 76dp for safer use while driving.
 - Home is the only visual hero. Diagnostic and detail pages use quiet contained surfaces.
 - Floating tire readings have no cards or heavy outlines.
 - Borders are 1dp dividers only. No neon, heavy glow, strong gradients, or decorative motion.

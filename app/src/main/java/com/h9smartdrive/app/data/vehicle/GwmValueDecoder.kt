@@ -7,6 +7,7 @@ internal data class TpmsReadings(
 
 internal object GwmValueDecoder {
     fun compassDegrees(raw: String?): Float? {
+        compassCardinalDegrees(raw)?.let { return it }
         val value = raw
             ?.let { COMPASS_NUMBER.find(it)?.value }
             ?.toDoubleOrNull()
@@ -18,6 +19,29 @@ internal object GwmValueDecoder {
             else -> return null
         }
         return (((degrees % 360.0) + 360.0) % 360.0).toFloat()
+    }
+
+    private fun compassCardinalDegrees(raw: String?): Float? {
+        val token = raw
+            ?.trim()
+            ?.substringAfterLast('=')
+            ?.substringAfterLast(':')
+            ?.trim()
+            ?.uppercase()
+            ?.replace('-', '_')
+            ?.replace(' ', '_')
+            ?: return null
+        return when (token) {
+            "N", "NORTH", "شمال" -> 0f
+            "NE", "NORTH_EAST", "NORTHEAST", "شمال_شرق" -> 45f
+            "E", "EAST", "شرق" -> 90f
+            "SE", "SOUTH_EAST", "SOUTHEAST", "جنوب_شرق" -> 135f
+            "S", "SOUTH", "جنوب" -> 180f
+            "SW", "SOUTH_WEST", "SOUTHWEST", "جنوب_غرب" -> 225f
+            "W", "WEST", "غرب" -> 270f
+            "NW", "NORTH_WEST", "NORTHWEST", "شمال_غرب" -> 315f
+            else -> null
+        }
     }
 
     fun parseTpms(raw: String?): TpmsReadings {

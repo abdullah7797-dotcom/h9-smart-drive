@@ -20,14 +20,20 @@ class SpeedCalibrationTest {
     }
 
     @Test
-    fun preservesTheFactoryGwmSpeedWithoutCalibration() {
-        assertEquals(80.0, displaySpeedKph(80.0, DataSource.GWM, 5)!!, 0.0)
-        assertEquals(80.0, displaySpeedKph(80.0, DataSource.GWM, -5)!!, 0.0)
+    fun appliesDisplayCalibrationWithoutChangingTheRawGwmReading() {
+        assertEquals(85.0, displaySpeedKph(80.0, DataSource.GWM, 5)!!, 0.0)
+        assertEquals(75.0, displaySpeedKph(80.0, DataSource.GWM, -5)!!, 0.0)
     }
 
     @Test
-    fun appliesCalibrationOnlyToFallbackSources() {
+    fun appliesCalibrationToFallbackSources() {
         assertEquals(83.0, displaySpeedKph(80.0, DataSource.GPS, 3)!!, 0.0)
         assertEquals(77.0, displaySpeedKph(80.0, DataSource.ANDROID_AUTOMOTIVE, -3)!!, 0.0)
+    }
+
+    @Test
+    fun stoppedVehicleRemainsZeroWithPositiveOffset() {
+        assertEquals(0.0, displaySpeedKph(0.0, DataSource.GWM, 5)!!, 0.0)
+        assertEquals(0.0, displaySpeedKph(0.5, DataSource.GPS, 5)!!, 0.0)
     }
 }

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -294,7 +293,7 @@ private fun ReminderTimeline(
     onAdd: () -> Unit,
 ) {
     Column(modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (filter) {
                     ReminderFilter.UPCOMING -> if (arabic) "المواعيد القادمة" else "Upcoming appointments"
@@ -305,9 +304,6 @@ private fun ReminderTimeline(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() },
             )
-            IconButton(onClick = onAdd, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Rounded.Add, if (arabic) "إضافة تذكير" else "Add reminder", tint = MaterialTheme.colorScheme.primary)
-            }
         }
         Spacer(Modifier.height(10.dp))
         ReminderFilters(filter, arabic, onFilter)
@@ -340,7 +336,7 @@ private fun ReminderTimeline(
         }
         Button(
             onClick = onAdd,
-            modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(min = 240.dp).heightIn(min = 56.dp),
+            modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(min = 240.dp).heightIn(min = 76.dp),
             shape = RoundedCornerShape(22.dp),
         ) {
             Icon(Icons.Rounded.Add, null)
@@ -356,7 +352,7 @@ private fun ReminderFilters(current: ReminderFilter, arabic: Boolean, onSelect: 
         ReminderFilter.entries.forEach { item ->
             val selected = current == item
             Surface(
-                modifier = Modifier.heightIn(min = 48.dp).clickable { onSelect(item) },
+                modifier = Modifier.heightIn(min = 64.dp).clickable { onSelect(item) },
                 shape = RoundedCornerShape(16.dp),
                 color = if (selected) MaterialTheme.colorScheme.primary else H9Theme.colors.secondaryBackground,
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -468,7 +464,7 @@ private fun ReminderDetails(
         Spacer(Modifier.height(4.dp))
         OutlinedButton(
             onClick = { onEdit(item) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
             shape = RoundedCornerShape(22.dp),
         ) {
             Icon(Icons.Rounded.Edit, null)
@@ -477,7 +473,7 @@ private fun ReminderDetails(
         }
         OutlinedButton(
             onClick = { if (item.completed) onReopen(item.id) else onComplete(item.id) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
             shape = RoundedCornerShape(22.dp),
         ) {
             Icon(if (item.completed) Icons.Rounded.Replay else Icons.Rounded.CheckCircle, null)
@@ -555,7 +551,7 @@ private fun MaintenanceEditorDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 64.dp)) {
                         Text(if (arabic) "إلغاء" else "Cancel")
                     }
                 }
@@ -681,7 +677,7 @@ private fun MaintenanceEditorDialog(
                                     )
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp),
                             shape = RoundedCornerShape(22.dp),
                         ) {
                             Icon(Icons.Rounded.CheckCircle, null)
@@ -704,7 +700,7 @@ private fun CategoryChoice(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 62.dp).clickable(onClick = onClick),
+        modifier = modifier.heightIn(min = 68.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
@@ -723,7 +719,7 @@ private fun TriggerChoices(current: MaintenanceTrigger, arabic: Boolean, onSelec
         MaintenanceTrigger.entries.forEach { trigger ->
             val selected = trigger == current
             Surface(
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp).clickable { onSelect(trigger) },
+                modifier = Modifier.weight(1f).heightIn(min = 64.dp).clickable { onSelect(trigger) },
                 shape = RoundedCornerShape(16.dp),
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,

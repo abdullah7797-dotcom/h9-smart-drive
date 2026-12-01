@@ -3,11 +3,16 @@ package com.h9smartdrive.app.data.local
 import com.h9smartdrive.app.data.vehicle.DataSource
 
 fun calibratedSpeedKph(rawSpeedKph: Double?, offsetKph: Int): Double? =
-    rawSpeedKph?.plus(offsetKph.coerceIn(-5, 5))?.coerceAtLeast(0.0)
+    rawSpeedKph?.let { raw ->
+        if (raw <= STOPPED_SPEED_EPSILON_KPH) 0.0
+        else raw.plus(offsetKph.coerceIn(-5, 5)).coerceAtLeast(0.0)
+    }
 
 /**
- * GWM already supplies the vehicle's own speed value. Manual display calibration is only useful
- * for fallback sources such as GPS, and must never alter a live factory reading.
+ * Applies a small user-selected display correction without altering the provider reading stored in
+ * the vehicle snapshot. Diagnostics and safety gates continue using the unmodified source value.
  */
-fun displaySpeedKph(rawSpeedKph: Double?, source: DataSource, fallbackOffsetKph: Int): Double? =
-    if (source == DataSource.GWM) rawSpeedKph else calibratedSpeedKph(rawSpeedKph, fallbackOffsetKph)
+fun displaySpeedKph(rawSpeedKph: Double?, @Suppress("UNUSED_PARAMETER") source: DataSource, offsetKph: Int): Double? =
+    calibratedSpeedKph(rawSpeedKph, offsetKph)
+
+private const val STOPPED_SPEED_EPSILON_KPH = 0.5
