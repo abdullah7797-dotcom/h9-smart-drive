@@ -14,7 +14,9 @@ import android.widget.Toast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
@@ -117,8 +119,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -129,6 +137,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -162,6 +171,9 @@ import com.h9smartdrive.app.R
 import com.h9smartdrive.app.MainActivity
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -343,31 +355,19 @@ private fun CarHeader(
                 Spacer(Modifier.weight(1f))
             } else {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "HAVAL",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("H9", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(22.dp))
-                Box(Modifier.width(1.dp).height(24.dp).background(H9Theme.colors.divider))
-                Spacer(Modifier.width(22.dp))
-                Text(
-                    text = if (arabic) screen.ar else screen.en,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                    Text(
+                        text = if (arabic) screen.ar else screen.en,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (fullscreenMode) {
-                    HeaderChip(Icons.Rounded.Cloud, temperature(vehicle, arabic))
-                    HeaderChip(Icons.Rounded.Sensors, connectionLabel(vehicle, arabic))
+                if (screen == CarScreen.HOME || fullscreenMode) {
+                    HeaderChip(Icons.Rounded.Thermostat, temperature(vehicle, arabic))
                     ConnectivityStatusIcon(
                         state = connectivity.wifi,
                         connectedIcon = Icons.Rounded.Wifi,
@@ -606,7 +606,7 @@ private fun HomeLandscape(
     Column(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier.fillMaxWidth().weight(1f).padding(end = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -1026,7 +1026,7 @@ private fun TimePrayerCluster(
     Column(
         modifier
             .fillMaxHeight()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(start = 8.dp, end = 18.dp, top = 20.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.Top,
     ) {
         Text(
@@ -1039,6 +1039,7 @@ private fun TimePrayerCluster(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
+        Spacer(Modifier.height(10.dp))
         Text(
             time,
             style = MaterialTheme.typography.displayMedium.copy(
@@ -1061,9 +1062,7 @@ private fun TimePrayerCluster(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
-        Spacer(Modifier.height(9.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(H9Theme.colors.divider))
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
             weatherCity(weather, arabic),
             style = MaterialTheme.typography.titleMedium,
@@ -1100,9 +1099,9 @@ private fun TimePrayerCluster(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(16.dp))
         WeatherTemperature(vehicle, weather, arabic)
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(16.dp))
         DueTasksSummary(dueTasks, arabic)
     }
 }
@@ -1551,10 +1550,18 @@ private fun doorGateText(
 
 @Composable
 private fun OffRoadLandscape(vehicle: VehicleSnapshot, arabic: Boolean, speedOffsetKph: Int) {
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        CompassHero(vehicle, arabic, speedOffsetKph, Modifier.weight(1.24f))
-        ReadinessPane(vehicle, arabic, Modifier.weight(.88f))
-        WaypointsPane(arabic, Modifier.weight(.78f))
+    val textDirection = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            val chassisModifier = Modifier.weight(1.2f)
+            val telemetryModifier = Modifier.weight(.8f)
+            CompositionLocalProvider(LocalLayoutDirection provides textDirection) {
+                DrivetrainPane(vehicle, arabic, chassisModifier)
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides textDirection) {
+                OffRoadTelemetryPane(vehicle, arabic, speedOffsetKph, telemetryModifier)
+            }
+        }
     }
 }
 
@@ -1649,6 +1656,498 @@ private fun WaypointsPane(arabic: Boolean, modifier: Modifier = Modifier) {
         Waypoint(Icons.Rounded.WaterDrop, if (arabic) "الماء" else "Water", if (arabic) "21.8 كم" else "21.8 km")
         Spacer(Modifier.weight(1f))
         PrimaryAction(Icons.Rounded.Route, if (arabic) "بدء المسار" else "Start trail") {}
+    }
+}
+
+@Composable
+private fun DrivetrainPane(
+    vehicle: VehicleSnapshot,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(32.dp),
+        color = H9Theme.colors.secondaryBackground,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
+            Text(
+                if (arabic) "منظومة الدفع" else "Drivetrain",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.align(Alignment.TopStart).semantics { heading() },
+            )
+            Text(
+                if (arabic) "عرض حي للقراءة فقط" else "Live read-only status",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+
+            val imageHeightFraction = if (maxHeight < 660.dp) .84f else .90f
+            val grayscale = remember { ColorMatrix().apply { setToSaturation(0f) } }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxHeight(imageHeightFraction)
+                        .aspectRatio(745f / 1425f)
+                        .align(Alignment.BottomCenter),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.h9_drivetrain_chassis),
+                        contentDescription = if (arabic) "مخطط شاصي ونظام دفع رباعي" else "Four-wheel-drive chassis diagram",
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.colorMatrix(grayscale),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    SteeringAngleGauge(
+                        reading = vehicle.steeringAngleDeg,
+                        arabic = arabic,
+                        modifier = Modifier
+                            .width(238.dp)
+                            .height(128.dp)
+                            .offset(x = maxWidth * .50f - 119.dp, y = maxHeight * .065f - 48.dp),
+                    )
+
+                    DifferentialStatusIndicator(
+                        label = if (arabic) "أمامي" else "Front",
+                        reading = vehicle.frontDifferentialLocked,
+                        arabic = arabic,
+                        modifier = drivetrainAnchor(maxWidth, maxHeight, .50f, .21f, 86.dp, 64.dp),
+                    )
+                    DifferentialStatusIndicator(
+                        label = if (arabic) "أوسط" else "Center",
+                        reading = vehicle.centerDifferentialLocked,
+                        arabic = arabic,
+                        modifier = drivetrainAnchor(maxWidth, maxHeight, .54f, .47f, 86.dp, 64.dp),
+                    )
+                    DifferentialStatusIndicator(
+                        label = if (arabic) "خلفي" else "Rear",
+                        reading = vehicle.rearDifferentialLocked,
+                        arabic = arabic,
+                        modifier = drivetrainAnchor(maxWidth, maxHeight, .52f, .82f, 86.dp, 64.dp),
+                    )
+
+                    TirePressureOverlay(
+                        if (arabic) "أمامي يسار" else "Front left",
+                        vehicle.tires.frontLeftPsi,
+                        arabic,
+                        drivetrainAnchor(maxWidth, maxHeight, .10f, .23f, 94.dp, 48.dp),
+                    )
+                    TirePressureOverlay(
+                        if (arabic) "أمامي يمين" else "Front right",
+                        vehicle.tires.frontRightPsi,
+                        arabic,
+                        drivetrainAnchor(maxWidth, maxHeight, .90f, .23f, 94.dp, 48.dp),
+                    )
+                    TirePressureOverlay(
+                        if (arabic) "خلفي يسار" else "Rear left",
+                        vehicle.tires.rearLeftPsi,
+                        arabic,
+                        drivetrainAnchor(maxWidth, maxHeight, .10f, .82f, 94.dp, 48.dp),
+                    )
+                    TirePressureOverlay(
+                        if (arabic) "خلفي يمين" else "Rear right",
+                        vehicle.tires.rearRightPsi,
+                        arabic,
+                        drivetrainAnchor(maxWidth, maxHeight, .90f, .82f, 94.dp, 48.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun drivetrainAnchor(
+    maxWidth: androidx.compose.ui.unit.Dp,
+    maxHeight: androidx.compose.ui.unit.Dp,
+    xFraction: Float,
+    yFraction: Float,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+): Modifier = Modifier
+    .width(width)
+    .height(height)
+    .offset(x = maxWidth * xFraction - width / 2, y = maxHeight * yFraction - height / 2)
+
+@Composable
+private fun DifferentialStatusIndicator(
+    label: String,
+    reading: Reading<Boolean>,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val stateColor = when (reading.value) {
+        true -> H9Theme.colors.success
+        false -> MaterialTheme.colorScheme.onSurfaceVariant
+        null -> MaterialTheme.colorScheme.outline
+    }
+    val stateText = when (reading.value) {
+        true -> if (arabic) "مقفل" else "Locked"
+        false -> if (arabic) "مفتوح" else "Open"
+        null -> if (arabic) "غير متاح" else "Unavailable"
+    }
+    val icon = when (reading.value) {
+        true -> Icons.Rounded.Lock
+        false -> Icons.Rounded.LockOpen
+        null -> Icons.Rounded.Remove
+    }
+    Surface(
+        modifier = modifier.border(1.dp, stateColor, RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        color = H9Theme.colors.secondaryBackground,
+        contentColor = stateColor,
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, null, modifier = Modifier.size(18.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(stateText, style = MaterialTheme.typography.labelSmall, color = stateColor, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun TirePressureOverlay(
+    label: String,
+    pressure: Reading<Double>,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val color = tirePressureTone(pressure.value).color()
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = H9Theme.colors.secondaryBackground,
+        contentColor = color,
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                pressure.value?.let { "${number(it, arabic, 1)} PSI" } ?: "—",
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                color = color,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SteeringAngleGauge(
+    reading: Reading<Double>,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val value = reading.value
+    val target = value?.coerceIn(-1_080.0, 1_080.0)?.toFloat() ?: 0f
+    val animated by animateFloatAsState(
+        targetValue = target,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "offRoadSteering",
+    )
+    val indicatorColor = if (value == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+    val dividerColor = H9Theme.colors.divider
+    val tickColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(modifier = modifier, shape = RoundedCornerShape(22.dp), color = H9Theme.colors.secondaryBackground) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                if (arabic) "زاوية المقود" else "Steering wheel angle",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Canvas(Modifier.fillMaxWidth().height(57.dp)) {
+                val center = Offset(size.width / 2f, size.height * .92f)
+                val radius = minOf(size.width * .38f, size.height * .82f)
+                drawArc(
+                    color = dividerColor,
+                    startAngle = 200f,
+                    sweepAngle = 140f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2f, radius * 2f),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+                listOf(-70f, -35f, 0f, 35f, 70f).forEach { tick ->
+                    val radians = (270f + tick) * PI.toFloat() / 180f
+                    val outer = Offset(center.x + cos(radians) * radius, center.y + sin(radians) * radius)
+                    val inner = Offset(center.x + cos(radians) * (radius - 8.dp.toPx()), center.y + sin(radians) * (radius - 8.dp.toPx()))
+                    drawLine(tickColor, inner, outer, 1.5.dp.toPx(), StrokeCap.Round)
+                }
+                if (value != null) {
+                    val radians = (270f + (animated / 1_080f) * 70f) * PI.toFloat() / 180f
+                    val end = Offset(center.x + cos(radians) * (radius - 5.dp.toPx()), center.y + sin(radians) * (radius - 5.dp.toPx()))
+                    drawLine(indicatorColor, center, end, 3.dp.toPx(), StrokeCap.Round)
+                    drawCircle(indicatorColor, 4.dp.toPx(), center)
+                }
+            }
+            Text(
+                value?.let { String.format(Locale.US, "%+.0f°", it).toEnglishNumerals() } ?: "—",
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                color = indicatorColor,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OffRoadTelemetryPane(
+    vehicle: VehicleSnapshot,
+    arabic: Boolean,
+    speedOffsetKph: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(32.dp),
+        color = H9Theme.colors.secondaryBackground,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp)) {
+            val compact = maxHeight < 690.dp
+            Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+            ) {
+                Text(
+                    if (arabic) "بيانات الطرق الوعرة" else "Off-road data",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                OffRoadCompass(vehicle, arabic, compact)
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(H9Theme.colors.divider))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OffRoadAngleReadout(
+                        if (arabic) "الميل الطولي" else "Pitch",
+                        vehicle.pitchAngleDeg,
+                        arabic,
+                        Modifier.weight(1f),
+                    )
+                    OffRoadAngleReadout(
+                        if (arabic) "الميل الجانبي" else "Roll",
+                        vehicle.rollAngleDeg,
+                        arabic,
+                        Modifier.weight(1f),
+                    )
+                }
+                OffRoadMetricRow(
+                    Icons.Rounded.Navigation,
+                    if (arabic) "الارتفاع" else "Altitude",
+                    valueWithUnit(vehicle.altitudeMeters, if (arabic) " م" else " m", arabic),
+                    sourceName(vehicle.altitudeMeters.source, arabic),
+                )
+                OffRoadBooleanRow(
+                    Icons.Rounded.Speed,
+                    if (arabic) "مثبت الطرق الوعرة" else "Off-road cruise",
+                    vehicle.offRoadCruiseActive,
+                    arabic,
+                )
+                OffRoadBooleanRow(
+                    Icons.Rounded.Explore,
+                    if (arabic) "انعطاف الدبابة" else "Tank turn",
+                    vehicle.tankTurnActive,
+                    arabic,
+                )
+                val displayedSpeed = displaySpeedKph(vehicle.speedKph.value, vehicle.speedKph.source, speedOffsetKph)
+                OffRoadMetricRow(
+                    Icons.Rounded.DirectionsCar,
+                    if (arabic) "حالة الدفع" else "Drive state",
+                    vehicle.fourWheelDrive.value ?: "—",
+                    displayedSpeed?.let { "${number(it, arabic)} ${if (arabic) "كم/س" else "km/h"}" }
+                        ?: sourceName(vehicle.fourWheelDrive.source, arabic),
+                )
+                Spacer(Modifier.weight(1f))
+                CoordinatesReadout(vehicle, arabic)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OffRoadCompass(vehicle: VehicleSnapshot, arabic: Boolean, compact: Boolean) {
+    val northRotation = animatedNorthRotation(vehicle.headingDegrees.value)
+    val heading = vehicle.headingDegrees.value
+    Row(
+        Modifier.fillMaxWidth().height(if (compact) 112.dp else 142.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(if (compact) 104.dp else 132.dp),
+            shape = RoundedCornerShape(if (compact) 28.dp else 36.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Rounded.Navigation,
+                    null,
+                    modifier = Modifier.size(if (compact) 52.dp else 66.dp).rotate(northRotation),
+                )
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                heading?.let { "${number(normalizeHeading(it), arabic)}°" } ?: "—",
+                fontSize = if (compact) 40.sp else 52.sp,
+                lineHeight = if (compact) 44.sp else 56.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                directionName(heading, arabic),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                sourceName(vehicle.headingDegrees.source, arabic),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OffRoadAngleReadout(
+    label: String,
+    reading: Reading<Double>,
+    arabic: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .border(1.dp, H9Theme.colors.divider, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            reading.value?.let { String.format(Locale.US, "%+.1f°", it).toEnglishNumerals() } ?: "—",
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            color = if (reading.value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (reading.value == null) {
+            Text(
+                if (arabic) "غير متاح" else "Unavailable",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OffRoadBooleanRow(
+    icon: ImageVector,
+    label: String,
+    reading: Reading<Boolean>,
+    arabic: Boolean,
+) {
+    val color = when (reading.value) {
+        true -> H9Theme.colors.success
+        false -> MaterialTheme.colorScheme.onSurfaceVariant
+        null -> MaterialTheme.colorScheme.outline
+    }
+    val value = when (reading.value) {
+        true -> if (arabic) "نشط" else "Active"
+        false -> if (arabic) "غير نشط" else "Inactive"
+        null -> if (arabic) "غير متاح" else "Unavailable"
+    }
+    OffRoadMetricRow(icon, label, value, sourceName(reading.source, arabic), color)
+}
+
+@Composable
+private fun OffRoadMetricRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    detail: String,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, modifier = Modifier.size(24.dp), tint = valueColor)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Text(
+            value.toEnglishNumerals(),
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            color = valueColor,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CoordinatesReadout(vehicle: VehicleSnapshot, arabic: Boolean) {
+    val coordinates = if (vehicle.latitude.value != null && vehicle.longitude.value != null) {
+        String.format(Locale.US, "%.4f, %.4f", vehicle.latitude.value, vehicle.longitude.value).toEnglishNumerals()
+    } else {
+        "—"
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Rounded.LocationOn, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (arabic) "الإحداثيات" else "Coordinates",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                coordinates,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    textDirection = TextDirection.Ltr,
+                ),
+                maxLines = 1,
+            )
+        }
+        Text(
+            sourceName(vehicle.latitude.source, arabic),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1834,14 +2333,14 @@ private fun SettingsLandscape(state: H9UiState, arabic: Boolean, viewModel: H9Vi
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 DiagnosticPane(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = if (arabic) "اتصال H9 2025" else "H9 2025 connection",
+                    title = if (arabic) "العرض والتشغيل" else "Display & startup",
                     scrollable = true,
-                ) { ConnectionSettingsContent(state, arabic, viewModel) }
+                ) { DisplaySettingsContent(state, arabic, viewModel) }
                 DiagnosticPane(
-                    modifier = Modifier.weight(1.15f).fillMaxHeight(),
-                    title = if (arabic) "تقرير توافق النظام" else "System compatibility report",
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    title = if (arabic) "القيادة والتطبيق" else "Driving & app",
                     scrollable = true,
-                ) { SystemReportContent(state, arabic) }
+                ) { DrivingSettingsContent(state, arabic, viewModel) }
             }
         } else {
             Column(
@@ -1850,16 +2349,108 @@ private fun SettingsLandscape(state: H9UiState, arabic: Boolean, viewModel: H9Vi
             ) {
                 DiagnosticPane(
                     modifier = Modifier.fillMaxWidth(),
-                    title = if (arabic) "اتصال H9 2025" else "H9 2025 connection",
+                    title = if (arabic) "العرض والتشغيل" else "Display & startup",
                     scrollable = false,
-                ) { ConnectionSettingsContent(state, arabic, viewModel) }
+                ) { DisplaySettingsContent(state, arabic, viewModel) }
                 DiagnosticPane(
                     modifier = Modifier.fillMaxWidth(),
-                    title = if (arabic) "تقرير توافق النظام" else "System compatibility report",
+                    title = if (arabic) "القيادة والتطبيق" else "Driving & app",
                     scrollable = false,
-                ) { SystemReportContent(state, arabic) }
+                ) { DrivingSettingsContent(state, arabic, viewModel) }
             }
         }
+    }
+}
+
+@Composable
+private fun DisplaySettingsContent(state: H9UiState, arabic: Boolean, viewModel: H9ViewModel) {
+    ClockFormatSetting(
+        use24HourClock = state.settings.use24HourClock,
+        arabic = arabic,
+        onUse24HourClockChange = viewModel::setUse24HourClock,
+    )
+    ToggleSetting(
+        Icons.Rounded.DirectionsCar,
+        if (arabic) "التشغيل مع السيارة" else "Start with vehicle",
+        if (arabic) "فتح التطبيق تلقائيًا بعد تشغيل الشاشة" else "Open automatically when the head unit starts",
+        state.settings.autoStart,
+        viewModel::setAutoStart,
+    )
+    ToggleSetting(
+        Icons.Rounded.Fullscreen,
+        if (arabic) "ملء الشاشة" else "Fullscreen",
+        if (arabic) "استخدام كامل المساحة إذا سمحت شاشة GWM" else "Use the full display when the GWM system allows it",
+        state.settings.fullscreenMode,
+        viewModel::setFullscreenMode,
+    )
+    ToggleSetting(
+        Icons.Rounded.DarkMode,
+        if (arabic) "الوضع الليلي" else "Dark mode",
+        if (arabic) "واجهة منخفضة السطوع للقيادة الليلية" else "A lower-glare interface for night driving",
+        state.settings.darkMode,
+        viewModel::setDarkMode,
+    )
+    ToggleSetting(
+        Icons.Rounded.Language,
+        if (arabic) "اللغة العربية" else "Arabic language",
+        if (arabic) "اتجاه واجهة من اليمين إلى اليسار" else "Right-to-left interface",
+        arabic,
+    ) { viewModel.setLanguage(if (it) "ar" else "en") }
+}
+
+@Composable
+private fun DrivingSettingsContent(state: H9UiState, arabic: Boolean, viewModel: H9ViewModel) {
+    val connected = state.vehicle.providerStatus.entries.firstOrNull { it.value.connected }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (connected != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                when {
+                    state.vehicle.demoMode -> if (arabic) "الوضع التجريبي يعمل" else "Demo mode active"
+                    connected != null -> if (arabic) "متصل عبر ${connected.key.labelAr}" else "Connected through ${connected.key.labelEn}"
+                    else -> if (arabic) "بانتظار اتصال السيارة" else "Waiting for vehicle connection"
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                connected?.value?.detail ?: if (arabic) "ستظهر بيانات GWM عند منح النظام صلاحية القراءة" else "GWM data appears when read access is granted",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    ToggleSetting(
+        Icons.Rounded.Sensors,
+        if (arabic) "الوضع التجريبي" else "Demo mode",
+        if (arabic) "أوقفه لعرض أرقام السيارة الفعلية" else "Turn off to show live vehicle readings",
+        state.settings.demoMode,
+        viewModel::setDemoMode,
+    )
+    SpeedCalibrationSetting(state.settings.speedOffsetKph, arabic, viewModel::setSpeedOffsetKph)
+    FilledTonalButton(
+        onClick = viewModel::checkForUpdate,
+        enabled = state.update.phase != UpdatePhase.CHECKING && state.update.phase != UpdatePhase.DOWNLOADING,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        if (state.update.phase == UpdatePhase.CHECKING) {
+            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.Rounded.SystemUpdate, null)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            when {
+                state.update.showUpdateIcon -> if (arabic) "يوجد تحديث متاح" else "Update available"
+                state.update.phase == UpdatePhase.UP_TO_DATE -> if (arabic) "التطبيق محدّث" else "App is up to date"
+                else -> if (arabic) "فحص تحديث التطبيق" else "Check for app update"
+            },
+        )
     }
 }
 

@@ -4,11 +4,11 @@
 
 استخدم رابط APK المباشر التالي داخل تطبيق Downloader:
 
-https://github.com/abdullah7797-dotcom/h9-smart-drive/releases/download/v1.3.0-beta.10/H9-Smart-Drive.apk
+https://github.com/abdullah7797-dotcom/h9-smart-drive/releases/download/v1.3.0-beta.11/H9-Smart-Drive.apk
 
 SHA-256:
 
-`08781b21d5eb718a7e0971de47ea0a814a882dbcae14e6acb9f5bbf52c9723fa`
+`082a16f1688ba919178045adc5f81d60ec89cc7522b5b3695a827de62dede410`
 
 > ملاحظة انتقال لمرة واحدة: Beta 4 هي أول نسخة نهائية باسم الحزمة `com.h9smartdrive.app` وموقّعة بمفتاح ثابت. تُثبّت بجانب Beta 3 القديمة، وبعد التأكد من عملها يمكنك حذف نسخة Beta 3 ذات الاسم `com.h9smartdrive.app.debug`. التحديثات التالية ستظهر داخل التطبيق تلقائيًا.
 

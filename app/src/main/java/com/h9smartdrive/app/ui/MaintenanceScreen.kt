@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -42,7 +43,9 @@ import androidx.compose.material.icons.rounded.TireRepair
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -87,7 +90,7 @@ import java.util.Locale
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 
-private enum class ReminderFilter { UPCOMING, DUE, COMPLETED }
+private enum class ReminderFilter { ACTIVE, COMPLETED }
 
 @Composable
 internal fun MaintenanceLandscape(
@@ -99,21 +102,23 @@ internal fun MaintenanceLandscape(
     val now = System.currentTimeMillis()
     val odometerKm = vehicle.odometerKm.value?.roundToInt()
     val visibleReminders = remember(reminders, now / 60_000) { reminders.filter { it.isVisible(now) } }
-    val next = visibleReminders
+    val activeReminders = visibleReminders
         .filterNot { it.completed }
-        .minByOrNull { it.urgencyScore(now, odometerKm) }
-    var filterName by rememberSaveable { mutableStateOf(ReminderFilter.UPCOMING.name) }
+        .sortedWith(compareBy<MaintenanceEntity> {
+            if (it.status(now, odometerKm) == MaintenanceStatus.DUE) 0 else 1
+        }.thenBy { it.urgencyScore(now, odometerKm) })
+    val next = activeReminders.firstOrNull()
+    var filterName by rememberSaveable { mutableStateOf(ReminderFilter.ACTIVE.name) }
     val filter = ReminderFilter.valueOf(filterName)
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editorItem by remember { mutableStateOf<MaintenanceEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<MaintenanceEntity?>(null) }
 
-    val filtered = visibleReminders.filter { item ->
-        when (filter) {
-            ReminderFilter.UPCOMING -> item.status(now, odometerKm) == MaintenanceStatus.UPCOMING
-            ReminderFilter.DUE -> item.status(now, odometerKm) == MaintenanceStatus.DUE
-            ReminderFilter.COMPLETED -> item.status(now, odometerKm) == MaintenanceStatus.COMPLETED
-        }
+    val filtered = when (filter) {
+        ReminderFilter.ACTIVE -> activeReminders
+        ReminderFilter.COMPLETED -> visibleReminders.filter { it.completed }
+            .sortedByDescending { it.completedAt ?: it.createdAt }
     }
     val selected = visibleReminders.firstOrNull { it.id == selectedId }
         ?: next
@@ -146,6 +151,7 @@ internal fun MaintenanceLandscape(
                     modifier = Modifier.weight(1.34f).fillMaxHeight(),
                     onFilter = { filterName = it.name },
                     onSelect = { selectedId = it.id },
+                    onDelete = { pendingDelete = it },
                     onAdd = {
                         editorItem = null
                         showEditor = true
@@ -161,6 +167,7 @@ internal fun MaintenanceLandscape(
                     },
                     onComplete = viewModel::completeMaintenance,
                     onReopen = viewModel::reopenMaintenance,
+                    onDelete = { pendingDelete = it },
                 )
             }
         } else {
@@ -169,14 +176,14 @@ internal fun MaintenanceLandscape(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 NextReminderHero(next, now, odometerKm, arabic, Modifier.fillMaxWidth())
-                ReminderTimeline(filtered, selected?.id, filter, now, odometerKm, arabic, Modifier.fillMaxWidth().heightIn(min = 420.dp), { filterName = it.name }, { selectedId = it.id }, {
+                ReminderTimeline(filtered, selected?.id, filter, now, odometerKm, arabic, Modifier.fillMaxWidth().heightIn(min = 420.dp), { filterName = it.name }, { selectedId = it.id }, { pendingDelete = it }, {
                     editorItem = null
                     showEditor = true
                 })
                 ReminderDetails(selected, arabic, Modifier.fillMaxWidth().heightIn(min = 360.dp), {
                     editorItem = it
                     showEditor = true
-                }, viewModel::completeMaintenance, viewModel::reopenMaintenance)
+                }, viewModel::completeMaintenance, viewModel::reopenMaintenance, { pendingDelete = it })
             }
         }
     }
@@ -194,6 +201,22 @@ internal fun MaintenanceLandscape(
             },
         )
     }
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            icon = { Icon(Icons.Rounded.DeleteOutline, null) },
+            title = { Text(if (arabic) "حذف الموعد؟" else "Delete appointment?") },
+            text = { Text(if (arabic) "سيتم حذف «${item.title}» وإلغاء تنبيهه المجدول." else "${item.title} and its scheduled alert will be deleted.") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteMaintenance(item.id)
+                    if (selectedId == item.id) selectedId = null
+                    pendingDelete = null
+                }) { Text(if (arabic) "حذف" else "Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(if (arabic) "إلغاء" else "Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -204,14 +227,23 @@ private fun NextReminderHero(
     arabic: Boolean,
     modifier: Modifier,
 ) {
+    val heroStatus = item?.status(now, odometerKm)
     Column(
         modifier.padding(horizontal = 14.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Rounded.EventAvailable, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+            Icon(
+                Icons.Rounded.EventAvailable,
+                null,
+                tint = if (heroStatus == MaintenanceStatus.DUE) H9Theme.colors.warning else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp),
+            )
             Text(
-                if (arabic) "الموعد القادم" else "Next appointment",
+                when (heroStatus) {
+                    MaintenanceStatus.DUE -> if (arabic) "موعد مستحق" else "Due appointment"
+                    else -> if (arabic) "الموعد القادم" else "Next appointment"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() },
@@ -290,14 +322,14 @@ private fun ReminderTimeline(
     modifier: Modifier,
     onFilter: (ReminderFilter) -> Unit,
     onSelect: (MaintenanceEntity) -> Unit,
+    onDelete: (MaintenanceEntity) -> Unit,
     onAdd: () -> Unit,
 ) {
     Column(modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (filter) {
-                    ReminderFilter.UPCOMING -> if (arabic) "المواعيد القادمة" else "Upcoming appointments"
-                    ReminderFilter.DUE -> if (arabic) "المواعيد المستحقة" else "Due appointments"
+                    ReminderFilter.ACTIVE -> if (arabic) "المواعيد والتذكيرات" else "Appointments & reminders"
                     ReminderFilter.COMPLETED -> if (arabic) "المواعيد المكتملة" else "Completed appointments"
                 },
                 style = MaterialTheme.typography.headlineSmall,
@@ -312,8 +344,7 @@ private fun ReminderTimeline(
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     when (filter) {
-                        ReminderFilter.UPCOMING -> if (arabic) "لا توجد مواعيد قادمة" else "No upcoming appointments"
-                        ReminderFilter.DUE -> if (arabic) "لا توجد مواعيد مستحقة" else "No due appointments"
+                        ReminderFilter.ACTIVE -> if (arabic) "لا توجد مواعيد أو تذكيرات" else "No appointments or reminders"
                         ReminderFilter.COMPLETED -> if (arabic) "لا توجد مواعيد مكتملة" else "No completed appointments"
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -330,6 +361,7 @@ private fun ReminderTimeline(
                         odometerKm = odometerKm,
                         arabic = arabic,
                         onClick = { onSelect(item) },
+                        onDelete = { onDelete(item) },
                     )
                 }
             }
@@ -360,8 +392,7 @@ private fun ReminderFilters(current: ReminderFilter, arabic: Boolean, onSelect: 
                 Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                     Text(
                         when (item) {
-                            ReminderFilter.UPCOMING -> if (arabic) "القادمة" else "Upcoming"
-                            ReminderFilter.DUE -> if (arabic) "المستحقة" else "Due"
+                            ReminderFilter.ACTIVE -> if (arabic) "الكل" else "All"
                             ReminderFilter.COMPLETED -> if (arabic) "المكتملة" else "Completed"
                         },
                         style = MaterialTheme.typography.labelLarge,
@@ -381,6 +412,7 @@ private fun ReminderTimelineRow(
     odometerKm: Int?,
     arabic: Boolean,
     onClick: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val status = item.status(now, odometerKm)
     Row(
@@ -416,6 +448,16 @@ private fun ReminderTimelineRow(
             }
         }
         Spacer(Modifier.width(12.dp))
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                if (arabic) "حذف ${item.title}" else "Delete ${item.title}",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
         Box(Modifier.width(34.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(H9Theme.colors.divider))
             Surface(
@@ -443,6 +485,7 @@ private fun ReminderDetails(
     onEdit: (MaintenanceEntity) -> Unit,
     onComplete: (Long) -> Unit,
     onReopen: (Long) -> Unit,
+    onDelete: (MaintenanceEntity) -> Unit,
 ) {
     Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -470,6 +513,14 @@ private fun ReminderDetails(
             Icon(Icons.Rounded.Edit, null)
             Spacer(Modifier.width(8.dp))
             Text(if (arabic) "تعديل الموعد" else "Edit appointment")
+        }
+        TextButton(
+            onClick = { onDelete(item) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+        ) {
+            Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.width(8.dp))
+            Text(if (arabic) "حذف الموعد" else "Delete appointment", color = MaterialTheme.colorScheme.error)
         }
         OutlinedButton(
             onClick = { if (item.completed) onReopen(item.id) else onComplete(item.id) },

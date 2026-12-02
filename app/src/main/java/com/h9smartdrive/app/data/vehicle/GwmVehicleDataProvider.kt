@@ -41,6 +41,8 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
     private var bound = false
     private var listenerRegistered = false
     private var pollingJob: Job? = null
+    private val compassResolver = GwmCompassResolver()
+    private var lastCompassResult = GwmCompassResult(null, null, "not-read")
 
     override suspend fun start() {
         val initial = probe()
@@ -147,15 +149,16 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
     private fun publish(values: Array<String?>) {
         val count = minOf(values.size, rawValues.size)
         for (index in 0 until count) rawValues[index] = values[index]
-        val snapshot = rawValues.toVehicleSnapshot()
+        lastCompassResult = compassResolver.resolve(
+            COMPASS_INDEXES.map { index -> GwmCompassCandidate(DATA_IDS[index], rawValues.getOrNull(index)) },
+        )
+        val snapshot = rawValues.toVehicleSnapshot(lastCompassResult.degrees)
         _snapshots.value = snapshot
         val liveCount = snapshot.availableReadingCount()
         val rawCount = rawValues.count { it != null }
-        val compassSignal = COMPASS_INDEXES.firstOrNull {
-            GwmValueDecoder.compassDegrees(rawValues.getOrNull(it)) != null
-        }?.let(DATA_IDS::get)
+        val compassSignal = lastCompassResult.signal
         val speedDetail = rawValues.getOrNull(INDEX_SPEED)?.let { " · سرعة GWM الخام $it" }.orEmpty()
-        val compassDetail = compassSignal?.let { " · بوصلة GWM $it" }.orEmpty()
+        val compassDetail = compassSignal?.let { " · بوصلة GWM $it (${lastCompassResult.reason})" }.orEmpty()
         _status.value = if (liveCount > 0) {
             ProviderStatus(
                 true,
@@ -211,7 +214,7 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
         }
     }
 
-    private fun Array<String?>.toVehicleSnapshot(): VehicleSnapshot {
+    private fun Array<String?>.toVehicleSnapshot(compassDegrees: Float?): VehicleSnapshot {
         val now = System.currentTimeMillis()
         fun number(index: Int, min: Double, max: Double): Double? =
             getOrNull(index)?.toDoubleOrNull()?.takeIf { it.isFinite() && it in min..max }
@@ -297,11 +300,7 @@ class GwmVehicleDataProvider(private val context: Context) : VehicleDataProvider
             wheelRearLeftKph = reading(number(INDEX_WHEEL_REAR_LEFT, 0.0, 350.0)),
             wheelRearRightKph = reading(number(INDEX_WHEEL_REAR_RIGHT, 0.0, 350.0)),
             engineTorqueNm = reading(number(INDEX_ENGINE_TORQUE, -2_000.0, 2_000.0)),
-            headingDegrees = reading(
-                COMPASS_INDEXES.firstNotNullOfOrNull { index ->
-                    GwmValueDecoder.compassDegrees(text(index))
-                },
-            ),
+            headingDegrees = reading(compassDegrees),
             tires = TireState(
                 frontLeftPsi = reading(tpms.pressurePsi.getOrNull(0)),
                 frontRightPsi = reading(tpms.pressurePsi.getOrNull(1)),
